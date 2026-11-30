@@ -28,6 +28,7 @@ from app.routers.admin import dashboard as admin_dashboard
 from app.routers.admin import users as admin_users
 from app.routers import chat
 from app.routers import ws  # WebSocket 라우터
+from app.routers import notification
 from app.routers import test
 from app.redis import get_redis, close_redis
 from app.services.pubsub_manager import pubsub_manager
@@ -136,6 +137,7 @@ app.include_router(chat.router)
 
 # WebSocket 라우터
 app.include_router(ws.router)
+app.include_router(notification.router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:
