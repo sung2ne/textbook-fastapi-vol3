@@ -8,6 +8,7 @@ from app.crud import order as order_crud
 from app.models import User, OrderStatus, PaymentStatus
 from app.services.order_validation import validate_order_access, validate_order_cancellable, OrderAccessError
 from app.services.toss import cancel_payment
+from app.services.order_notification import order_notification
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -98,5 +99,6 @@ async def cancel_order(
         session.add(order.payment)
 
     order_crud.cancel_order(session, order)
+    await order_notification.on_status_changed(session, order)
 
     return RedirectResponse(url=f"/orders/{order_number}", status_code=303)

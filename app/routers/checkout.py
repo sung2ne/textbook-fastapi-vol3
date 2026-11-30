@@ -13,6 +13,7 @@ from sqlmodel import Session, update
 from app.crud import order as order_crud
 from app.models import User, Cart, Product, Address, AddressCreate
 from app.services.order_number import generate_order_number
+from app.services.order_notification import order_notification
 
 router = APIRouter(tags=["checkout"])
 
@@ -146,6 +147,9 @@ async def create_order(
     # 커밋은 한 번만
     session.commit()
     session.refresh(order)
+
+    # 주문 접수 알림
+    await order_notification.on_order_placed(session, order)
 
     # 결제 페이지로 이동
     return RedirectResponse(

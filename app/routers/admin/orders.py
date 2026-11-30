@@ -6,6 +6,7 @@ from app.database import get_session
 from app.dependencies import get_templates, get_current_admin_user
 from app.crud import order as order_crud
 from app.services.toss import cancel_payment
+from app.services.order_notification import order_notification
 from app.models import OrderStatus, PaymentStatus
 
 router = APIRouter(prefix="/admin/orders", tags=["admin-orders"])
@@ -109,6 +110,7 @@ async def update_order_status(
         raise HTTPException(status_code=400, detail="변경할 수 없는 상태입니다")
 
     order_crud.update_order_status(session, order, new_status)
+    await order_notification.on_status_changed(session, order)
 
     return RedirectResponse(url=f"/admin/orders/{order_id}", status_code=303)
 
@@ -145,5 +147,6 @@ async def admin_cancel_order(
 
     # 주문 취소
     order_crud.cancel_order(session, order)
+    await order_notification.on_status_changed(session, order)
 
     return RedirectResponse(url=f"/admin/orders/{order_id}", status_code=303)
