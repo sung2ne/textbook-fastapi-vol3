@@ -159,6 +159,7 @@ app.include_router(recommendations.router)
 app.include_router(recommendations.api_router)
 app.include_router(reviews.router)
 app.include_router(review_admin.router)
+app.include_router(review_admin.page_router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:

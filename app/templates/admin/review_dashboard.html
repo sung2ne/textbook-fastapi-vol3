@@ -1,0 +1,245 @@
+{% extends "admin/base.html" %}
+
+{% block title %}리뷰 분석{% endblock %}
+
+{% block content %}
+<div x-data="reviewDashboard()" x-init="loadData()" class="dashboard">
+    <h2 class="mb-4">리뷰 분석</h2>
+
+    <!-- 필터 -->
+    <div class="filters d-flex gap-3 mb-4">
+        <select x-model="productId" @change="loadData()" class="form-select w-auto">
+            <option value="">전체 상품</option>
+            {% for product in products %}
+            <option value="{{ product.id }}">{{ product.name }}</option>
+            {% endfor %}
+        </select>
+
+        <select x-model="days" @change="loadData()" class="form-select w-auto">
+            <option value="7">최근 7일</option>
+            <option value="30">최근 30일</option>
+            <option value="90">최근 90일</option>
+        </select>
+    </div>
+
+    <!-- 개요 카드 -->
+    <div class="overview-cards">
+        <div class="card">
+            <h3>총 리뷰</h3>
+            <p class="value" x-text="overview.total_reviews"></p>
+        </div>
+
+        <div class="card positive">
+            <h3>긍정 비율</h3>
+            <p class="value" x-text="Math.round(overview.positive_ratio * 100) + '%'"></p>
+        </div>
+
+        <div class="card negative">
+            <h3>부정 리뷰</h3>
+            <p class="value" x-text="overview.sentiment_distribution.negative"></p>
+        </div>
+
+        <div class="card warning" x-show="overview.suspicious_ratio > 0.1" x-cloak>
+            <h3>의심 리뷰</h3>
+            <p class="value" x-text="overview.suspicious_reviews"></p>
+            <span class="alert">주의 필요</span>
+        </div>
+    </div>
+
+    <!-- 감정 분포 차트 -->
+    <div class="chart-section">
+        <h3>감정 분포</h3>
+        <div class="pie-chart">
+            <canvas id="sentimentChart"></canvas>
+        </div>
+    </div>
+
+    <!-- 트렌드 차트 -->
+    <div class="chart-section">
+        <h3>감정 트렌드</h3>
+        <div class="line-chart">
+            <canvas id="trendChart"></canvas>
+        </div>
+    </div>
+
+    <!-- 키워드 클라우드 -->
+    <div class="keywords-section">
+        <h3>주요 키워드</h3>
+        <div class="keyword-cloud">
+            <template x-for="kw in keywords" :key="kw.keyword">
+                <span
+                    class="keyword-tag"
+                    :style="{ fontSize: Math.min(12 + kw.count * 2, 32) + 'px' }"
+                    x-text="kw.keyword"
+                ></span>
+            </template>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script defer src="https://unpkg.com/alpinejs@3.17.5/dist/cdn.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+<script>
+function reviewDashboard() {
+    return {
+        productId: '',
+        days: 30,
+        // 서버가 분석 결과가 없을 때도 같은 키를 0으로 채워 주지만, 첫 응답 전에도 화면이 깨지지 않게 같은 모양으로 시작합니다
+        overview: {
+            total_reviews: 0,
+            sentiment_distribution: { positive: 0, negative: 0, neutral: 0 },
+            positive_ratio: 0,
+            suspicious_reviews: 0,
+            suspicious_ratio: 0
+        },
+        trends: [],
+        keywords: [],
+        charts: {},
+
+        async loadData() {
+            const params = new URLSearchParams({
+                days: this.days,
+                ...(this.productId && { product_id: this.productId })
+            });
+
+            const [overview, trends, keywords] = await Promise.all([
+                this.getJson(`/admin/reviews/overview?${params}`),
+                this.getJson(`/admin/reviews/trends?${params}`),
+                this.getJson(`/admin/reviews/keywords/top?${params}`)
+            ]);
+
+            if (!overview || !trends || !keywords) return;
+
+            this.overview = overview;
+            this.trends = trends.trends;
+            this.keywords = keywords.keywords;
+
+            this.renderCharts();
+        },
+
+        // 로그인이 풀렸거나(401) 관리자가 아니면(403) 화면을 바꾸지 않습니다
+        async getJson(url) {
+            const res = await fetch(url);
+            return res.ok ? res.json() : null;
+        },
+
+        renderCharts() {
+            // 감정 분포 파이 차트
+            const sentimentCtx = document.getElementById('sentimentChart');
+            if (this.charts.sentiment) this.charts.sentiment.destroy();
+
+            this.charts.sentiment = new Chart(sentimentCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['긍정', '부정', '중립'],
+                    datasets: [{
+                        data: [
+                            this.overview.sentiment_distribution?.positive || 0,
+                            this.overview.sentiment_distribution?.negative || 0,
+                            this.overview.sentiment_distribution?.neutral || 0
+                        ],
+                        backgroundColor: ['#4CAF50', '#F44336', '#9E9E9E']
+                    }]
+                }
+            });
+
+            // 트렌드 라인 차트
+            const trendCtx = document.getElementById('trendChart');
+            if (this.charts.trend) this.charts.trend.destroy();
+
+            this.charts.trend = new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: this.trends.map(t => t.date),
+                    datasets: [
+                        {
+                            label: '긍정',
+                            data: this.trends.map(t => t.positive),
+                            borderColor: '#4CAF50',
+                            fill: false
+                        },
+                        {
+                            label: '부정',
+                            data: this.trends.map(t => t.negative),
+                            borderColor: '#F44336',
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+    }
+}
+</script>
+
+<style>
+[x-cloak] { display: none !important; }
+
+.dashboard {
+    padding: 20px;
+}
+
+.overview-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.card.positive { border-left: 4px solid #4CAF50; }
+.card.negative { border-left: 4px solid #F44336; }
+.card.warning { border-left: 4px solid #FF9800; }
+
+.card .value {
+    font-size: 32px;
+    font-weight: bold;
+}
+
+.card .alert {
+    background: #FF9800;
+    color: white;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.chart-section {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 24px;
+}
+
+.keyword-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.keyword-tag {
+    background: #E3F2FD;
+    padding: 4px 12px;
+    border-radius: 16px;
+    cursor: pointer;
+}
+
+.keyword-tag:hover {
+    background: #BBDEFB;
+}
+</style>
+{% endblock %}
