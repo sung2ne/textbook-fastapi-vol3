@@ -1,0 +1,204 @@
+<div x-data="chatWidget()" class="chat-widget">
+    <!-- 토글 단추: 같은 x-data 안에 있어야 unread를 읽을 수 있다 -->
+    <button
+        type="button"
+        x-show="!$store.chat.isOpen"
+        style="display: none;"
+        @click="$store.chat.toggle()"
+        class="chat-toggle"
+        aria-label="AI 상담 열기"
+    >
+        AI 상담
+        <span x-show="unread > 0" style="display: none;" class="chat-unread" x-text="unread"></span>
+    </button>
+
+    <!-- 패널 -->
+    <div x-show="$store.chat.isOpen" style="display: none;" class="chat-panel" role="dialog" aria-label="AI 상담">
+        <div class="chat-header">
+            <span>
+                AI 상담원
+                <small x-text="connected ? '온라인' : (connecting ? '연결 중' : '오프라인')"></small>
+            </span>
+            <button type="button" @click="$store.chat.toggle()" aria-label="닫기">닫기</button>
+        </div>
+
+        <div x-ref="list" class="chat-messages">
+            <template x-for="(msg, index) in messages" :key="index">
+                <div :class="'chat-msg ' + msg.role">
+                    <div class="pre-line" x-text="msg.content"></div>
+                </div>
+            </template>
+            <div x-show="status" style="display: none;" class="chat-status" x-text="status"></div>
+        </div>
+
+        <form class="chat-input" @submit.prevent="send()">
+            <input
+                type="text"
+                x-model="input"
+                maxlength="1000"
+                placeholder="메시지를 입력하세요"
+                :disabled="!connected"
+            >
+            <button x-show="!streaming" type="submit" :disabled="!connected || !input.trim()">전송</button>
+            <button x-show="streaming" style="display: none;" type="button" @click="cancel()">중단</button>
+        </form>
+    </div>
+</div>
+
+<script>
+// 연결을 끊은 이유가 "다시 연결해도 소용없음"인 닫기 코드(PART 03)
+const CHAT_NO_RETRY = [1008, 4401, 4403, 4404];
+
+function chatWidget() {
+    return {
+        messages: [],
+        input: '',
+        status: '',
+        connected: false,
+        connecting: false,
+        streaming: false,
+        unread: 0,
+        ws: null,
+        retry: 0,
+        retryTimer: null,
+        closedByUser: false,
+        pending: null,
+
+        // Alpine이 자동으로 한 번 부른다(요소에 x-init="init()"을 달지 않는다)
+        init() {
+            this.$watch('$store.chat.isOpen', (open) => {
+                if (open) {
+                    this.unread = 0;
+                    this.connect();
+                    this.scroll();
+                }
+            });
+
+            // 다른 화면이 Alpine.store('chat').ask(질문)을 부르면 이 이벤트가 온다
+            window.addEventListener('chat-ask', (e) => {
+                this.pending = String(e.detail);
+                this.flushPending();
+            });
+
+            window.addEventListener('beforeunload', () => {
+                this.closedByUser = true;
+                if (this.ws) this.ws.close();
+            });
+        },
+
+        connect() {
+            if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;  // 연결 중이거나 열려 있음
+
+            clearTimeout(this.retryTimer);
+            this.connecting = true;
+
+            // 페이지가 https면 wss. ws:// 로 고정하면 https 페이지에서 브라우저가 막는다
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${proto}//${location.host}/ws/chatbot`);
+            this.ws = ws;
+
+            ws.onopen = () => {
+                this.connected = true;
+                this.connecting = false;
+                this.retry = 0;
+                this.flushPending();
+            };
+            ws.onmessage = (event) => this.handle(JSON.parse(event.data));
+            ws.onclose = (event) => {
+                this.connected = false;
+                this.connecting = false;
+                this.streaming = false;
+                this.status = '';
+                this.scheduleRetry(event.code);
+            };
+        },
+
+        scheduleRetry(code) {
+            if (this.closedByUser) return;
+
+            if (CHAT_NO_RETRY.includes(code)) {
+                this.push('system', '연결이 거절되었습니다. 로그인 상태를 확인하고 페이지를 새로 고쳐 주세요.');
+                return;
+            }
+            if (!this.$store.chat.isOpen) return;  // 패널이 닫혀 있으면 다시 열 때 연결한다
+
+            if (this.retry >= 5) {
+                this.push('system', '서버에 연결할 수 없습니다. 잠시 후 다시 열어 주세요.');
+                return;
+            }
+
+            const delay = Math.min(1000 * 2 ** this.retry, 30000);
+            this.retry++;
+            this.retryTimer = setTimeout(() => this.connect(), delay);
+        },
+
+        handle(data) {
+            switch (data.type) {
+                case 'welcome':
+                    this.push('bot', String(data.message));
+                    break;
+                case 'stream_start':
+                    this.streaming = true;
+                    this.push('bot', '');  // 응답마다 새 말풍선
+                    break;
+                case 'stream_chunk':
+                    this.messages[this.messages.length - 1].content += String(data.content);
+                    break;
+                case 'stream_end':
+                    this.streaming = false;
+                    this.status = '';
+                    break;
+                case 'status':
+                    this.status = String(data.message);
+                    break;
+                case 'error':
+                    this.push('system', String(data.message));
+                    break;
+            }
+
+            // 말풍선이 새로 생기는 메시지만 셉니다. stream_chunk마다 세면 답 하나가 배지를 수십까지 올립니다.
+            if (!this.$store.chat.isOpen && ['welcome', 'stream_start', 'error'].includes(data.type)) this.unread++;
+            this.scroll();
+        },
+
+        push(role, content) {
+            this.messages.push({ role, content });
+            this.scroll();
+        },
+
+        send() {
+            const text = this.input.trim();
+            if (!text || !this.connected) return;
+
+            this.push('user', text);
+            this.ws.send(JSON.stringify({ type: 'message', message: text }));
+            this.input = '';
+        },
+
+        cancel() {
+            if (this.connected) this.ws.send(JSON.stringify({ type: 'cancel' }));
+        },
+
+        // 연결되기 전에 들어온 질문은 연결된 뒤에 보낸다
+        flushPending() {
+            if (!this.pending) return;
+            if (!this.connected) {
+                this.connect();
+                return;
+            }
+
+            const text = this.pending;
+            this.pending = null;
+            this.push('user', text);
+            this.ws.send(JSON.stringify({ type: 'message', message: text }));
+        },
+
+        scroll() {
+            this.$nextTick(() => {
+                const el = this.$refs.list;
+                if (el) el.scrollTop = el.scrollHeight;
+            });
+        }
+    }
+}
+</script>
