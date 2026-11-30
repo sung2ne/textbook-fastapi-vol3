@@ -1,0 +1,20 @@
+.chat-room-messages {
+    height: 400px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+}
+
+.date-divider {
+    text-align: center;
+    color: #999;
+    font-size: 12px;
+    margin: 12px 0;
+}
+
+.message .content {
+    display: block;
+    white-space: pre-wrap;  /* 메시지 안의 줄바꿈을 그대로 보여 준다 */
+}

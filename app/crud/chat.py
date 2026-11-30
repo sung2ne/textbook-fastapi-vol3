@@ -1,6 +1,9 @@
 from datetime import datetime
 from sqlmodel import Session, select, func
 from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
+from sqlmodel import Session, select, func, col
+from app.models.chat import Message, ChatRoom
+from app.models.user import User
 
 
 def create_chat_room(
@@ -169,3 +172,99 @@ def get_messages(
 
     messages = session.exec(query).all()
     return list(reversed(messages))  # 시간순 정렬
+
+
+def get_messages_with_sender(
+    session: Session,
+    room_id: int,
+    limit: int = 50,
+    before_id: int | None = None
+) -> list[dict]:
+    """발신자 정보 포함 메시지 조회"""
+    query = (
+        select(Message, User.name.label("sender_name"))
+        .outerjoin(User, Message.sender_id == User.id)
+        .where(Message.room_id == room_id)
+    )
+
+    if before_id:
+        query = query.where(Message.id < before_id)
+
+    query = query.order_by(col(Message.id).desc()).limit(limit)
+
+    results = session.exec(query).all()
+
+    messages = []
+    for message, sender_name in reversed(results):
+        messages.append({
+            "id": message.id,
+            "room_id": message.room_id,
+            "sender_id": message.sender_id,
+            "sender_name": sender_name or "시스템",
+            "content": message.content,
+            "message_type": message.message_type.value,
+            "is_read": message.is_read,
+            "created_at": message.created_at.isoformat()
+        })
+
+    return messages
+
+
+def get_message_count(session: Session, room_id: int) -> int:
+    """채팅방의 전체 메시지 수"""
+    query = select(func.count(Message.id)).where(Message.room_id == room_id)
+    return session.exec(query).one()
+
+
+def search_messages(
+    session: Session,
+    room_id: int,
+    keyword: str,
+    limit: int = 20
+) -> list[dict]:
+    """메시지 검색"""
+    # LIKE 와일드카드(%, _)와 이스케이프 문자(\)를 글자 그대로 찾도록 막는다
+    escaped = keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    query = (
+        select(Message, User.name.label("sender_name"))
+        .outerjoin(User, Message.sender_id == User.id)
+        .where(
+            Message.room_id == room_id,
+            col(Message.content).ilike(f"%{escaped}%", escape="\\")
+        )
+        .order_by(col(Message.created_at).desc())
+        .limit(limit)
+    )
+
+    results = session.exec(query).all()
+
+    return [
+        {
+            "id": message.id,
+            "sender_id": message.sender_id,
+            "sender_name": sender_name or "시스템",
+            "content": message.content,
+            "created_at": message.created_at.isoformat()
+        }
+        for message, sender_name in results
+    ]
+
+
+def delete_message(
+    session: Session,
+    message_id: int,
+    user_id: int
+) -> bool:
+    """메시지 삭제 (본인만)"""
+    message = session.get(Message, message_id)
+
+    if not message or message.sender_id != user_id:
+        return False
+
+    # 내용을 삭제 표시로 변경 (실제 삭제 대신)
+    message.content = "삭제된 메시지입니다."
+    message.message_type = MessageType.SYSTEM
+
+    session.commit()
+    return True

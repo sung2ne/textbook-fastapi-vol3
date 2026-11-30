@@ -47,6 +47,14 @@ async def websocket_chat(websocket: WebSocket, room_id: int):
     limiter = RateLimit(max_events=30, per_seconds=10)
 
     try:
+        # 연결 직후 최근 메시지를 이 연결에만 보낸다 (try 안이라 끊겨도 finally가 정리한다)
+        with Session(engine) as db:
+            history = chat_crud.get_messages_with_sender(
+                session=db,
+                room_id=room_id,
+                limit=50
+            )
+        await websocket.send_json({"type": "history", "messages": history})
         # 입장 알림도 try 안에서 보낸다 (도중에 끊겨도 finally가 정리한다)
         if first_tab:
             await chat_manager.broadcast_to_room(

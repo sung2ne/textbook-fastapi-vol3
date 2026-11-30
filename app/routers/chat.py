@@ -14,6 +14,8 @@ from app.services.chat_manager import chat_manager
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from app.dependencies import get_templates
+from fastapi import Query
+from app.schemas.chat import MessageList, MessageResponse
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -163,3 +165,53 @@ async def chat_room_page(
         "chat_room.html",
         {"room_id": room.id, "room_title": room.title}
     )
+
+
+@router.get("/rooms/{room_id}/messages", response_model=MessageList)
+async def get_room_messages(
+    room_id: int,
+    limit: int = Query(50, ge=1, le=100),
+    before_id: int | None = None,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅 메시지 조회"""
+    # 채팅방 확인과 권한 확인
+    get_accessible_room(session, room_id, current_user)
+
+    # 메시지 조회
+    messages = chat_crud.get_messages_with_sender(
+        session=session,
+        room_id=room_id,
+        limit=limit,
+        before_id=before_id
+    )
+
+    total = chat_crud.get_message_count(session, room_id)
+
+    return MessageList(
+        messages=[MessageResponse(**m) for m in messages],
+        total=total
+    )
+
+
+@router.get("/rooms/{room_id}/messages/search")
+async def search_room_messages(
+    room_id: int,
+    q: str = Query(..., min_length=1, max_length=100),
+    limit: int = Query(20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """메시지 검색"""
+    # 채팅방 확인과 권한 확인
+    get_accessible_room(session, room_id, current_user)
+
+    results = chat_crud.search_messages(
+        session=session,
+        room_id=room_id,
+        keyword=q,
+        limit=limit
+    )
+
+    return {"results": results, "keyword": q}
