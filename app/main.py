@@ -9,6 +9,8 @@ from sqlmodel import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
+from starlette.middleware.gzip import GZipMiddleware
+from app.middleware.timing import TimingMiddleware
 from app.database import get_session
 from app.dependencies import get_templates
 from app.crud import product as product_crud, category as category_crud
@@ -88,6 +90,10 @@ app.add_middleware(
 
 # 플래시 메시지용 세션
 app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
+
+# 응답 압축(1KB 이상)과 요청 시간 측정
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(TimingMiddleware, slow_seconds=1.0)
 
 # 정적 파일
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

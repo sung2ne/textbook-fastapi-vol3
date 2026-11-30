@@ -10,6 +10,7 @@ from app.services.ai.guard import (
     UNTRUSTED_RULE, enforce_user_quota, extract_json, fill_template, limit_input, wrap_untrusted
 )
 from app.services.ai.http_errors import ai_error_to_http
+from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/api/search", tags=["search"])
 
@@ -20,13 +21,14 @@ class SearchRequest(BaseModel):
 
 
 def find_products(session: Session, words: list[str], limit: int) -> list[dict]:
-    """키워드가 이름에 들어 있는 판매 중 상품. 어느 키워드가 맞았는지를 매칭 이유로 돌려줍니다."""
+    """키워드가 이름에 들어 있는 판매 중 상품. 이미지는 한 번에 읽어 옵니다(N+1 방지)."""
     found: dict[int, dict] = {}
 
     for word in words:
         rows = session.exec(
             select(Product)
             .where(Product.is_active == True, col(Product.name).contains(word, autoescape=True))
+            .options(selectinload(Product.images))
             .limit(limit)
         ).all()
 
