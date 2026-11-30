@@ -26,6 +26,7 @@ from app.routers import webhook
 from app.routers.admin import auth as admin_auth
 from app.routers.admin import dashboard as admin_dashboard
 from app.routers.admin import users as admin_users
+from app.redis import get_redis, close_redis
 
 # 경로 설정
 BASE_DIR = Path(__file__).resolve().parent
@@ -35,7 +36,12 @@ STATIC_DIR = BASE_DIR / "static"
 async def lifespan(app: FastAPI):
     """앱 시작/종료 시 실행"""
     print(f"🚀 {settings.SITE_NAME} 시작")
+    client = await get_redis()
+    await client.ping()  # 연결은 첫 명령에서 열리므로 ping으로 실제 연결을 확인합니다
+    print("✓ Redis 연결됨")
     yield
+    await close_redis()
+    print("✓ Redis 연결 종료")
     print(f"👋 {settings.SITE_NAME} 종료")
 
 app = FastAPI(

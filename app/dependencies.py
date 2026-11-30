@@ -9,6 +9,8 @@ from app.crud import user as user_crud
 from app.crud import cart as cart_crud
 from app.models import User, UserRole, Cart
 from app.templating import templates
+import redis.asyncio as redis
+from app.redis import get_redis
 
 async def get_current_user_optional(
     request: Request,
@@ -104,3 +106,8 @@ async def get_templates(
 ) -> UserTemplates:
     """요청마다 새 UserTemplates를 만들어 돌려줌"""
     return UserTemplates(user, cart_count)
+
+
+async def get_redis_client() -> redis.Redis:
+    """Redis 클라이언트 의존성"""
+    return await get_redis()
