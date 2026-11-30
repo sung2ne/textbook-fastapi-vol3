@@ -8,6 +8,7 @@ from app.models.cart import Cart, CartItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
+from app.models.notification import Notification, NotificationSetting, NotificationType
 
 __all__ = [
     "Category", "CategoryCreate", "CategoryUpdate",
@@ -18,4 +19,5 @@ __all__ = [
     "Order", "OrderItem", "OrderStatus",
     "Payment", "PaymentMethod", "PaymentStatus",
     "ChatRoom", "ChatRoomStatus", "Message", "MessageType",
+    "Notification", "NotificationSetting", "NotificationType",
 ]
