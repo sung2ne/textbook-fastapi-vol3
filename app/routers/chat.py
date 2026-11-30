@@ -1,0 +1,140 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlmodel import Session
+from app.database import get_session
+from app.dependencies import get_current_user
+from app.models import User, UserRole
+from app.models.chat import ChatRoom, ChatRoomStatus
+from app.schemas.chat import (
+    ChatRoomCreate,
+    ChatRoomResponse,
+    ChatRoomList
+)
+from app.crud import chat as chat_crud
+
+router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+def room_response(room: ChatRoom, unread_count: int = 0) -> ChatRoomResponse:
+    """채팅방 응답 만들기"""
+    return ChatRoomResponse(
+        id=room.id,
+        customer_id=room.customer_id,
+        agent_id=room.agent_id,
+        status=room.status,
+        title=room.title,
+        created_at=room.created_at,
+        updated_at=room.updated_at,
+        unread_count=unread_count
+    )
+
+
+def get_accessible_room(session: Session, room_id: int, user: User) -> ChatRoom:
+    """채팅방을 찾고, 참여자(고객·배정된 상담원) 또는 관리자인지 확인"""
+    room = chat_crud.get_chat_room(session, room_id)
+
+    if not room:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="채팅방을 찾을 수 없습니다."
+        )
+
+    if user.role != UserRole.ADMIN and user.id not in (room.customer_id, room.agent_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="접근 권한이 없습니다."
+        )
+
+    return room
+
+
+@router.post("/rooms", response_model=ChatRoomResponse)
+async def create_room(
+    data: ChatRoomCreate,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅방 생성 (고객)"""
+    room = chat_crud.get_open_room(session, current_user.id)
+    if not room:
+        room = chat_crud.create_chat_room(
+            session=session,
+            customer_id=current_user.id,
+            title=data.title
+        )
+
+    return room_response(room)
+
+
+@router.get("/rooms", response_model=ChatRoomList)
+async def get_rooms(
+    status: ChatRoomStatus | None = None,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅방 목록"""
+    is_agent = current_user.role == UserRole.ADMIN  # 관리자를 상담원으로 간주
+
+    rooms = chat_crud.get_user_chat_rooms(
+        session=session,
+        user_id=current_user.id,
+        is_agent=is_agent,
+        status=status
+    )
+
+    room_responses = []
+    for room in rooms:
+        unread = chat_crud.get_unread_count(session, room.id, current_user.id)
+        room_responses.append(room_response(room, unread))
+
+    return ChatRoomList(rooms=room_responses, total=len(rooms))
+
+
+@router.get("/rooms/{room_id}", response_model=ChatRoomResponse)
+async def get_room(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅방 상세"""
+    room = get_accessible_room(session, room_id, current_user)
+    unread = chat_crud.get_unread_count(session, room.id, current_user.id)
+
+    return room_response(room, unread)
+
+
+@router.post("/rooms/{room_id}/join", response_model=ChatRoomResponse)
+async def join_room(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅방 참여 (상담원)"""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="상담원만 참여할 수 있습니다."
+        )
+
+    room = chat_crud.assign_agent(session, room_id, current_user.id)
+
+    if not room:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="채팅방을 찾을 수 없거나 이미 상담 중입니다."
+        )
+
+    return room_response(room)
+
+
+@router.post("/rooms/{room_id}/close", response_model=ChatRoomResponse)
+async def close_room(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅방 종료 (고객, 상담원, 관리자)"""
+    get_accessible_room(session, room_id, current_user)
+
+    room = chat_crud.close_chat_room(session, room_id)
+
+    return room_response(room)

@@ -26,6 +26,7 @@ from app.routers import webhook
 from app.routers.admin import auth as admin_auth
 from app.routers.admin import dashboard as admin_dashboard
 from app.routers.admin import users as admin_users
+from app.routers import chat
 from app.routers import ws  # WebSocket 라우터
 from app.redis import get_redis, close_redis
 
@@ -127,6 +128,8 @@ app.include_router(admin_auth.router)
 app.include_router(admin_dashboard.router)
 
 app.include_router(admin_users.router)
+
+app.include_router(chat.router)
 
 # WebSocket 라우터
 app.include_router(ws.router)

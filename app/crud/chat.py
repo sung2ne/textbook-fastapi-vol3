@@ -1,0 +1,127 @@
+from datetime import datetime
+from sqlmodel import Session, select, func
+from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
+
+
+def create_chat_room(
+    session: Session,
+    customer_id: int,
+    title: str = "상담 요청"
+) -> ChatRoom:
+    """채팅방 생성 (안내 메시지와 함께 한 번에 저장)"""
+    room = ChatRoom(
+        customer_id=customer_id,
+        title=title
+    )
+    session.add(room)
+    session.flush()  # room.id 를 얻는다 (아직 commit 전)
+
+    create_system_message(
+        session,
+        room.id,
+        "상담이 요청되었습니다. 상담원 연결을 기다려주세요."
+    )
+    session.commit()
+    session.refresh(room)
+
+    return room
+
+
+def get_chat_room(session: Session, room_id: int) -> ChatRoom | None:
+    """채팅방 조회"""
+    return session.get(ChatRoom, room_id)
+
+
+def get_open_room(session: Session, customer_id: int) -> ChatRoom | None:
+    """고객의 대기·진행 중인 채팅방 (있으면 새로 만들지 않고 이것을 씁니다)"""
+    query = select(ChatRoom).where(
+        ChatRoom.customer_id == customer_id,
+        ChatRoom.status != ChatRoomStatus.CLOSED
+    )
+    return session.exec(query).first()
+
+
+def get_user_chat_rooms(
+    session: Session,
+    user_id: int,
+    is_agent: bool = False,
+    status: ChatRoomStatus | None = None
+) -> list[ChatRoom]:
+    """사용자의 채팅방 목록"""
+    query = select(ChatRoom)
+
+    if is_agent:
+        # 상담원: 배정된 채팅방 + 대기 중인 채팅방
+        query = query.where(
+            (ChatRoom.agent_id == user_id) |
+            (ChatRoom.status == ChatRoomStatus.WAITING)
+        )
+    else:
+        # 고객: 본인의 채팅방
+        query = query.where(ChatRoom.customer_id == user_id)
+
+    if status:
+        query = query.where(ChatRoom.status == status)
+
+    query = query.order_by(ChatRoom.updated_at.desc())
+
+    return session.exec(query).all()
+
+
+def assign_agent(
+    session: Session,
+    room_id: int,
+    agent_id: int
+) -> ChatRoom | None:
+    """상담원 배정 (대기 중인 방만, 이미 배정됐거나 없으면 None)"""
+    room = session.exec(
+        select(ChatRoom).where(ChatRoom.id == room_id).with_for_update()
+    ).first()
+    if not room or room.status != ChatRoomStatus.WAITING:
+        return None
+
+    room.agent_id = agent_id
+    room.status = ChatRoomStatus.ACTIVE
+    room.updated_at = datetime.now()
+    session.commit()
+    session.refresh(room)
+    return room
+
+
+def close_chat_room(session: Session, room_id: int) -> ChatRoom | None:
+    """채팅방 종료"""
+    room = session.get(ChatRoom, room_id)
+    if room and room.status != ChatRoomStatus.CLOSED:
+        room.status = ChatRoomStatus.CLOSED
+        room.closed_at = datetime.now()
+        room.updated_at = datetime.now()
+        session.commit()
+        session.refresh(room)
+    return room
+
+
+def get_unread_count(session: Session, room_id: int, user_id: int) -> int:
+    """읽지 않은 메시지 수"""
+    query = select(func.count(Message.id)).where(
+        Message.room_id == room_id,
+        Message.sender_id != user_id,
+        Message.is_read == False
+    )
+    return session.exec(query).one()
+
+
+def create_system_message(
+    session: Session,
+    room_id: int,
+    content: str
+) -> Message:
+    """시스템 메시지 추가 (commit은 부르는 쪽에서 합니다)"""
+    message = Message(
+        room_id=room_id,
+        sender_id=None,  # 시스템 발신자: 사용자 없음
+        content=content,
+        message_type=MessageType.SYSTEM,
+        is_read=True  # 시스템 메시지는 기본 읽음
+    )
+    session.add(message)
+    return message
