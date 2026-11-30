@@ -14,3 +14,5 @@ uploads/
 ssl/
 venv/
 .venv/
+
+firebase-credentials.json

@@ -42,16 +42,20 @@ from app.routers import search
 from app.routers import recommendation_stream
 from app.routers import product_ai
 from app.routers import notification_stream
+from app.routers.health import router as health_router
 from app.services.recommendation.rebuild import rebuild_loop
 from app.routers import test
 from app.redis import get_redis, close_redis
 from app.services.fcm import init_firebase
 from app.services.pubsub_manager import pubsub_manager
+from app.logging_config import setup_logging
 from fastapi.responses import FileResponse
 
 # 경로 설정
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+
+setup_logging()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -177,6 +181,7 @@ app.include_router(search.router)
 app.include_router(recommendation_stream.router)
 app.include_router(product_ai.router)
 app.include_router(notification_stream.router)
+app.include_router(health_router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:

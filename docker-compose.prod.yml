@@ -13,11 +13,28 @@ services:
       - BASE_URL=${BASE_URL}
       - DEBUG=false
       - TZ=Asia/Seoul
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD를 .env.prod에 설정하세요}@redis:6379
+      - CORS_ORIGINS=${CORS_ORIGINS:?CORS_ORIGINS를 .env.prod에 설정하세요}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - AI_DEFAULT_PROVIDER=${AI_DEFAULT_PROVIDER:-openai}
+      - AI_DAILY_BUDGET_USD=${AI_DAILY_BUDGET_USD:-5}
     volumes:
       - uploads:/app/uploads
+      # 푸시 알림을 쓸 때만 필요합니다. 쓰지 않으면 이 주석과 아래 여섯 줄을 지웁니다
+      - type: bind
+        source: ./firebase-credentials.json
+        target: /app/firebase-credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["gunicorn", "app.main:app", "-c", "gunicorn.conf.py"]
     logging:
       driver: "json-file"
       options:
@@ -45,6 +62,23 @@ services:
     networks:
       - shop-network
 
+  redis:
+    image: redis:7-alpine
+    container_name: shop-redis
+    restart: always
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD를 .env.prod에 설정하세요}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - shop-network
+
   nginx:
     image: nginx:1.30-alpine
     container_name: shop-nginx
@@ -64,6 +98,7 @@ services:
 volumes:
   postgres_data:
   uploads:
+  redis_data:
 
 networks:
   shop-network:

@@ -38,3 +38,6 @@ tiktoken==0.14.0
 numpy==2.5.5
 scipy==1.18.1
 scikit-learn==1.9.1
+
+# 운영 서버 (PART 12)
+uvicorn-worker==0.4.0
