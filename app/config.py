@@ -1,3 +1,4 @@
+from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
@@ -32,6 +33,26 @@ class Settings(BaseSettings):
 
     # URL
     BASE_URL: str = "http://localhost:8000"
+
+    # Redis
+    REDIS_URL: str = "redis://localhost:6379"
+
+    # AI API 키
+    OPENAI_API_KEY: str = ""
+    ANTHROPIC_API_KEY: str = ""
+    GOOGLE_API_KEY: str = ""
+
+    # AI 기본 공급자
+    AI_DEFAULT_PROVIDER: Literal["openai", "claude", "gemini"] = "openai"
+
+    # AI 모델 이름 (기준일 2026-11-30). 코드는 이 값만 참조합니다.
+    # SMALL은 분류·요약처럼 가볍고 반복되는 작업에 씁니다.
+    AI_MODEL_OPENAI: str = "gpt-6.2-sol"
+    AI_MODEL_OPENAI_SMALL: str = "gpt-6-luna"
+    AI_MODEL_CLAUDE: str = "claude-sonnet-5-5"
+    AI_MODEL_CLAUDE_SMALL: str = "claude-haiku-5-5"
+    AI_MODEL_GEMINI: str = "gemini-3.8-flash"
+    AI_MODEL_GEMINI_SMALL: str = "gemini-3.5-flash-lite"
 
 @lru_cache
 def get_settings() -> Settings:

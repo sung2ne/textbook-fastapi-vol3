@@ -7,3 +7,5 @@ venv/
 uploads/
 *.db
 .pytest_cache/
+
+.env.prod
