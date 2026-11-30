@@ -8,6 +8,7 @@ from app.templating import templates
 from sqlmodel import Session
 from app.database import engine
 from app.services.chat_manager import chat_manager
+from app.services.online_users import mark_online, mark_offline
 from app.services.ws_auth import (
     get_ws_user, ws_reject, WS_FORBIDDEN, WS_NOT_FOUND
 )
@@ -48,6 +49,7 @@ async def websocket_chat(websocket: WebSocket, room_id: int):
     limiter = RateLimit(max_events=30, per_seconds=10)
 
     try:
+        await mark_online(room_id, user.id, user.name)
         # 연결 직후 최근 메시지를 이 연결에만 보낸다 (try 안이라 끊겨도 finally가 정리한다)
         with Session(engine) as db:
             history = chat_crud.get_messages_with_sender(
@@ -192,6 +194,7 @@ async def websocket_chat(websocket: WebSocket, room_id: int):
         # 5. 어떤 이유로 끝나든 연결을 정리하고, 마지막 탭이 닫혔을 때만 퇴장을 알린다
         chat_manager.disconnect(room_id, conn)
         if not chat_manager.is_user_online(room_id, user.id):
+            await mark_offline(room_id, user.id)
             await chat_manager.broadcast_to_room(
                 room_id,
                 {

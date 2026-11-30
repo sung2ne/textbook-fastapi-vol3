@@ -1,6 +1,11 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from fastapi import WebSocket
+import json
+from functools import partial
+from app.services.channels import Channels
+from app.services.pubsub_manager import pubsub_manager
+from app.redis import publish
 
 
 @dataclass
@@ -14,10 +19,10 @@ class ChatConnection:
 
 
 class ChatConnectionManager:
-    """채팅 WebSocket 연결 관리자"""
+    """채팅 WebSocket 연결 관리자 (Redis Pub/Sub으로 여러 서버가 메시지를 주고받는다)"""
 
     def __init__(self):
-        # 방별 연결: {room_id: [ChatConnection, ...]}
+        # 이 서버에 연결된 방별 연결: {room_id: [ChatConnection, ...]}
         self.rooms: dict[int, list[ChatConnection]] = {}
 
     async def connect(
@@ -37,6 +42,16 @@ class ChatConnectionManager:
             room_id=room_id
         )
         self.rooms.setdefault(room_id, []).append(conn)
+
+        # 이 방의 채널을 아직 구독하지 않았다면 구독을 시작한다 (이미 구독 중이면 그대로 둔다)
+        try:
+            await pubsub_manager.subscribe(
+                Channels.chat_room(room_id),
+                partial(self._on_redis_message, room_id)
+            )
+        except Exception:
+            self.disconnect(room_id, conn)
+            raise
         return conn
 
     def disconnect(self, room_id: int, conn: ChatConnection):
@@ -46,6 +61,32 @@ class ChatConnectionManager:
             connections.remove(conn)
             if not connections:
                 del self.rooms[room_id]  # 빈 방 정리
+                # 이 서버에 방의 마지막 연결이 사라졌으므로 구독을 끝낸다
+                pubsub_manager.unsubscribe(Channels.chat_room(room_id))
+
+    async def _on_redis_message(self, room_id: int, data: dict):
+        """Redis에서 받은 메시지를 이 서버의 클라이언트들에게 전달"""
+        await self._local_broadcast(room_id, data["message"], data["exclude_user"])
+
+    async def _local_broadcast(
+        self,
+        room_id: int,
+        message: dict,
+        exclude_user: int | None = None
+    ):
+        """이 서버의 클라이언트들에게만 전송"""
+        dead = []
+        # 보내는 동안 목록이 바뀔 수 있으므로 복사본을 돈다
+        for conn in list(self.rooms.get(room_id, [])):
+            if conn.user_id == exclude_user:
+                continue
+            try:
+                await conn.websocket.send_json(message)
+            except Exception:
+                dead.append(conn)  # 끊어진 연결
+
+        for conn in dead:
+            self.disconnect(room_id, conn)
 
     async def send_to_user(self, room_id: int, user_id: int, message: dict):
         """특정 사용자의 모든 연결에 전송"""
@@ -62,22 +103,16 @@ class ChatConnectionManager:
         message: dict,
         exclude_user: int | None = None
     ):
-        """방 전체에 전송"""
-        dead = []
-        # 보내는 동안 목록이 바뀔 수 있으므로 복사본을 돈다
-        for conn in list(self.rooms.get(room_id, [])):
-            if conn.user_id == exclude_user:
-                continue
-            try:
-                await conn.websocket.send_json(message)
-            except Exception:
-                dead.append(conn)  # 끊어진 연결
-
-        for conn in dead:
-            self.disconnect(room_id, conn)
+        """Redis를 통해 모든 서버(이 서버 포함)에 방송"""
+        # 제외할 사용자는 메시지 바깥에 함께 실어 보낸다 (클라이언트에게는 가지 않는다)
+        envelope = {"message": message, "exclude_user": exclude_user}
+        await publish(
+            Channels.chat_room(room_id),
+            json.dumps(envelope, ensure_ascii=False)
+        )
 
     def get_room_users(self, room_id: int) -> list[dict]:
-        """방의 접속 중인 사용자 목록 (탭이 여러 개여도 한 번씩)"""
+        """방의 접속 중인 사용자 목록 (이 서버 기준, 탭이 여러 개여도 한 번씩)"""
         users = {}
         for conn in self.rooms.get(room_id, []):
             users[conn.user_id] = conn.user_name
@@ -87,7 +122,7 @@ class ChatConnectionManager:
         ]
 
     def is_user_online(self, room_id: int, user_id: int) -> bool:
-        """사용자 접속 여부"""
+        """이 서버에서 사용자 접속 여부"""
         return any(c.user_id == user_id for c in self.rooms.get(room_id, []))
 
 
