@@ -77,3 +77,24 @@ class UserProductMatrix:
             return None
         idx = self.product_index[product_id]
         return self.matrix[:, idx].toarray().flatten()
+
+
+def time_decay_weight(
+    created_at: datetime,
+    half_life_days: float = 30
+) -> float:
+    """시간 감쇠 가중치: 반감기마다 절반으로 줄어듭니다."""
+    days_ago = max((datetime.now() - created_at).total_seconds() / 86400, 0)
+    return 0.5 ** (days_ago / half_life_days)
+
+
+class TimeWeightedMatrix(UserProductMatrix):
+    """시간 가중치가 적용된 행렬"""
+
+    def __init__(self, half_life_days: float = 30):
+        super().__init__()
+        self.half_life_days = half_life_days
+
+    def behavior_weight(self, behavior: UserBehavior) -> float:
+        base = super().behavior_weight(behavior)
+        return base * time_decay_weight(behavior.created_at, self.half_life_days)
