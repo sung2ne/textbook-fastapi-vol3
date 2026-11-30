@@ -12,6 +12,11 @@ from app.services.ai.http_errors import ai_error_to_http
 from app.services.content_generation.batch import BatchDescriptionGenerator
 from app.services.content_generation.common import ProductNotFound, find_content
 from app.services.content_generation.description import ProductDescriptionGenerator
+from fastapi import Query
+from app.services.content_generation.marketing import (
+    ABTestCopyGenerator, MarketingChannel, MarketingCopyGenerator,
+    MultiChannelGenerator, SeasonalCopyGenerator
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,3 +88,75 @@ async def get_description(product_id: int):
     content_id, data = found
 
     return {"content_id": content_id, "product_id": product_id, "content": data}
+
+
+@router.post("/products/{product_id}/marketing")
+async def generate_marketing_copy(
+    product_id: int,
+    channel: MarketingChannel,
+    promotion: str | None = Query(default=None, max_length=200),
+    target_audience: str = Query(default="2030 직장인", max_length=50),
+    admin: User = Depends(get_api_admin)
+):
+    """마케팅 문구 생성"""
+    content_id, copy = await run_ai(
+        MarketingCopyGenerator().generate(product_id, channel, admin.id, promotion, target_audience)
+    )
+
+    return {"content_id": content_id, "product_id": product_id, **copy.to_dict()}
+
+
+@router.post("/products/{product_id}/marketing/all-channels")
+async def generate_all_marketing_copies(
+    product_id: int,
+    promotion: str | None = Query(default=None, max_length=200),
+    admin: User = Depends(get_api_admin)
+):
+    """전 채널 문구 생성"""
+    results, failed = await run_ai(
+        MultiChannelGenerator().generate_all_channels(product_id, admin.id, promotion=promotion)
+    )
+
+    return {
+        "product_id": product_id,
+        "copies": {ch.value: copy.to_dict() for ch, copy in results.items()},
+        "failed": failed
+    }
+
+
+@router.post("/products/{product_id}/marketing/ab-test")
+async def generate_ab_test_copies(
+    product_id: int,
+    channel: MarketingChannel,
+    num_variations: int = Query(default=3, ge=1, le=4),
+    admin: User = Depends(get_api_admin)
+):
+    """A/B 테스트 문구 생성"""
+    variations = await run_ai(
+        ABTestCopyGenerator().generate_variations(product_id, channel, admin.id, num_variations)
+    )
+
+    return {
+        "product_id": product_id,
+        "channel": channel.value,
+        "variations": [
+            {"content_id": cid, "style": style, **copy.to_dict()}
+            for cid, style, copy in variations
+        ]
+    }
+
+
+@router.post("/products/{product_id}/marketing/seasonal")
+async def generate_seasonal_copy(
+    product_id: int,
+    channel: MarketingChannel,
+    season: str = Query(min_length=1, max_length=50),
+    discount_rate: int | None = Query(default=None, ge=1, le=90),
+    admin: User = Depends(get_api_admin)
+):
+    """시즌·이벤트 문구 생성"""
+    content_id, copy = await run_ai(
+        SeasonalCopyGenerator().generate(product_id, channel, admin.id, season, discount_rate)
+    )
+
+    return {"content_id": content_id, "product_id": product_id, **copy.to_dict()}
