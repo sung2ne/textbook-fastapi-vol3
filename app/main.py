@@ -30,6 +30,7 @@ from app.routers import chat
 from app.routers import ws  # WebSocket 라우터
 from app.routers import notification
 from app.routers import notification_pages
+from app.routers import chatbot
 from app.routers import test
 from app.redis import get_redis, close_redis
 from app.services.fcm import init_firebase
@@ -146,6 +147,7 @@ app.include_router(chat.router)
 app.include_router(ws.router)
 app.include_router(notification.router)
 app.include_router(notification_pages.router)
+app.include_router(chatbot.router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:

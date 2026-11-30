@@ -20,6 +20,14 @@ from app.models.chat import ChatRoomStatus
 from app.schemas.chat import WSMessageType
 from datetime import datetime
 from app.services.notification_manager import notification_manager
+import asyncio
+import logging
+import uuid
+from contextlib import aclosing, suppress
+from app.services.ai.cost_tracker import BudgetExceeded
+from app.services.ai.guard import AIQuotaExceeded, enforce_user_quota, limit_input
+from app.services.ai.utils import AIResponseError
+from app.services.chatbot.service import chatbot_service
 
 router = APIRouter(tags=["websocket"])
 
@@ -270,3 +278,111 @@ async def websocket_notifications(websocket: WebSocket):
     finally:
         # 어떤 이유로 끝나든 이 연결만 정리한다 (같은 사용자의 다른 연결은 그대로)
         notification_manager.disconnect(user.id, conn)
+
+
+logger = logging.getLogger(__name__)
+
+
+def chatbot_error_text(error: Exception) -> str:
+    """오류 종류별로 고객에게 보여 줄 문구 (내부 예외 문구는 내보내지 않는다)"""
+    if isinstance(error, BudgetExceeded):
+        return "지금은 AI 상담을 이용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+    if isinstance(error, AIResponseError):
+        return "답변을 만들지 못했습니다. 다시 한 번 말씀해 주세요."
+    return "응답 생성 중 오류가 발생했습니다."
+
+
+@router.websocket("/ws/chatbot")
+async def websocket_chatbot(websocket: WebSocket):
+    """AI 챗봇 WebSocket (스트리밍)"""
+    # 1. 출처와 로그인 확인 (실패하면 get_ws_user가 연결을 닫아 준다)
+    user = await get_ws_user(websocket)
+    if user is None:
+        return
+
+    # 2. 챗봇은 연결 매니저가 없으므로 여기서 직접 수락한다
+    await websocket.accept()
+
+    session_id = f"chatbot_{uuid.uuid4().hex}"  # 연결마다 새 대화
+    limiter = RateLimit(max_events=10, per_seconds=10)
+    stream_task: asyncio.Task | None = None
+
+    async def send_status(text: str):
+        await websocket.send_json({"type": "status", "message": text})
+
+    async def run_stream(message: str):
+        """응답 하나를 스트리밍하는 태스크. 끝나든 취소되든 stream_end를 보낸다"""
+        try:
+            await websocket.send_json({"type": "stream_start"})
+            async with aclosing(
+                chatbot_service.stream_chat(user.id, message, session_id, on_status=send_status)
+            ) as stream:
+                async for chunk in stream:
+                    await websocket.send_json({"type": "stream_chunk", "content": chunk})
+        except Exception as e:
+            logger.warning("챗봇 응답 실패: %s", type(e).__name__)
+            with suppress(Exception):
+                await websocket.send_json({"type": "error", "message": chatbot_error_text(e)})
+        finally:
+            with suppress(Exception):
+                await websocket.send_json({"type": "stream_end"})
+
+    async def cancel_stream():
+        """진행 중인 스트림이 있으면 끊고, 정리가 끝날 때까지 기다린다"""
+        if stream_task is not None and not stream_task.done():
+            stream_task.cancel()
+            await asyncio.wait({stream_task})
+
+    try:
+        # 3. 환영 메시지
+        await websocket.send_json({
+            "type": "welcome",
+            "message": f"{user.name}님, 안녕하세요! 무엇을 도와드릴까요?"
+        })
+
+        while True:
+            # 4. 메시지 수신: 속도 제한, 형식 검사
+            data = await read_event(websocket)
+            if not limiter.allow():
+                await websocket.close(code=1008, reason="메시지를 너무 빠르게 보내고 있습니다")
+                break
+            if data is None:
+                await send_error(websocket, "잘못된 메시지 형식입니다.")
+                continue
+
+            msg_type = data.get("type")
+
+            if msg_type == "cancel":
+                await cancel_stream()
+                continue
+
+            if msg_type != "message":
+                await send_error(websocket, "알 수 없는 메시지 종류입니다.")
+                continue
+
+            message = data.get("message")
+            if not isinstance(message, str) or not message.strip():
+                continue
+
+            # 5. 입력 길이와 하루 사용 횟수 확인 (AI를 부르기 전에 막는다)
+            try:
+                message = limit_input(message)
+                await enforce_user_quota(user.id)
+            except (ValueError, AIQuotaExceeded) as e:
+                await send_error(websocket, str(e))
+                continue
+            except Exception as e:
+                logger.warning("챗봇 한도 확인 실패: %s", type(e).__name__)
+                await send_error(websocket, "잠시 후 다시 시도해 주세요.")
+                continue
+
+            # 6. 이전 응답이 아직 만들어지는 중이면 끊고 새 응답을 시작한다 (기다리지 않고 태스크로)
+            await cancel_stream()
+            stream_task = asyncio.create_task(run_stream(message))
+
+    except WebSocketDisconnect:
+        pass
+
+    finally:
+        # 7. 연결이 끝나면 진행 중인 응답도 끝낸다
+        await cancel_stream()
