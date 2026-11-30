@@ -7,6 +7,7 @@ from app.models.user import (
 from app.models.cart import Cart, CartItem
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.payment import Payment, PaymentMethod, PaymentStatus
+from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
 
 __all__ = [
     "Category", "CategoryCreate", "CategoryUpdate",
@@ -16,4 +17,5 @@ __all__ = [
     "Cart", "CartItem",
     "Order", "OrderItem", "OrderStatus",
     "Payment", "PaymentMethod", "PaymentStatus",
+    "ChatRoom", "ChatRoomStatus", "Message", "MessageType",
 ]
