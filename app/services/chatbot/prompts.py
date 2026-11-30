@@ -1,4 +1,6 @@
 from app.services.ai.guard import UNTRUSTED_RULE
+from app.services.chatbot.context import ConversationContext
+from app.templating import status_text
 
 SYSTEM_PROMPT = f"""당신은 '멋진 쇼핑몰'의 AI 고객 상담원입니다.
 
@@ -31,3 +33,19 @@ SYSTEM_PROMPT = f"""당신은 '멋진 쇼핑몰'의 AI 고객 상담원입니다
 ## 외부 데이터
 {UNTRUSTED_RULE}
 """
+
+
+def build_personalized_system_prompt(context: ConversationContext) -> str:
+    """고객 정보를 덧붙인 시스템 프롬프트"""
+    info = ""
+
+    if context.metadata.get("user_name"):
+        info += "\n\n## 현재 고객 정보"
+        info += f"\n- 이름: {context.metadata['user_name']}님"
+
+    if context.metadata.get("recent_orders"):
+        info += "\n- 최근 주문:"
+        for order in context.metadata["recent_orders"]:
+            info += f"\n  - 주문번호 {order['order_number']}: {status_text(order['status'])}"
+
+    return SYSTEM_PROMPT + info
