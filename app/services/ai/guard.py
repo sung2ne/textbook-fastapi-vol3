@@ -2,6 +2,8 @@ from datetime import date
 
 from app.config import settings
 from app.redis import get_redis
+import json
+import re
 
 
 class AIQuotaExceeded(Exception):
@@ -46,3 +48,24 @@ def wrap_untrusted(label: str, text: str) -> str:
         cleaned = cleaned.replace("<<<", "").replace(">>>", "")
 
     return f"<<<{label}\n{cleaned}\n{label}>>>"
+
+
+def fill_template(template: str, **values: str) -> str:
+    """{이름} 자리를 한 번에 채웁니다. 값 안에 {이름} 꼴의 글자가 있어도 다시 치환되지 않습니다."""
+    pattern = r"\{(" + "|".join(re.escape(k) for k in values) + r")\}"
+
+    return re.sub(pattern, lambda m: values[m.group(1)], template)
+
+
+def extract_json(content: str, opener: str = "{"):
+    """모델 응답에서 첫 여는 괄호부터 마지막 닫는 괄호까지를 JSON으로 읽습니다. 실패하면 None."""
+    closer = "}" if opener == "{" else "]"
+    start, end = content.find(opener), content.rfind(closer)
+
+    if start == -1 or end <= start:
+        return None
+
+    try:
+        return json.loads(content[start:end + 1])
+    except (json.JSONDecodeError, RecursionError):
+        return None
