@@ -35,6 +35,9 @@
     {# 푸터 #}
     {% include "components/footer.html" %}
 
+    {# 토스트 알림(show-toast 이벤트, 로그인 시 SSE) #}
+    {% include "components/toast.html" %}
+
     {# AI 상담 위젯: 로그인한 사용자에게만, 전용 화면(/chatbot)에서는 빼서 연결이 둘 열리지 않게 합니다 #}
     {% if current_user and request.url.path != '/chatbot' %}
     {% include "components/chatbot_widget.html" %}

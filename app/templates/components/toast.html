@@ -1,0 +1,82 @@
+<div x-data="toastNotifications({{ 'true' if current_user else 'false' }})" class="app-toast-stack">
+    <template x-for="toast in toasts" :key="toast.id">
+        <div
+            x-show="toast.visible"
+            x-transition
+            :class="'app-toast ' + toast.type"
+            @click="open(toast)"
+            role="status"
+        >
+            <div class="app-toast-content">
+                <strong x-text="toast.title"></strong>
+                <p class="pre-line" x-text="toast.message"></p>
+            </div>
+            <button type="button" @click.stop="dismiss(toast.id)" class="app-toast-close" aria-label="닫기">닫기</button>
+        </div>
+    </template>
+</div>
+
+<script>
+function toastNotifications(loggedIn) {
+    return {
+        toasts: [],
+        nextId: 0,
+        source: null,
+
+        // Alpine이 자동으로 한 번 부른다
+        init() {
+            // htmx 오류 등 화면 어디서든 show-toast 이벤트로 토스트를 띄울 수 있다
+            window.addEventListener('show-toast', (e) => this.add(e.detail));
+
+            if (loggedIn) {
+                this.connect();
+                window.addEventListener('beforeunload', () => this.source && this.source.close());
+            }
+        },
+
+        // 끊기면 EventSource 가 스스로 다시 연결한다. 서버가 401 을 주면 영구히 닫힌다.
+        connect() {
+            this.source = new EventSource('/notifications/stream');
+
+            this.source.addEventListener('notification', (e) => {
+                const data = JSON.parse(e.data);
+                this.add({
+                    type: 'notification',
+                    title: String(data.title ?? ''),
+                    message: String(data.message ?? ''),
+                    link: data.link
+                });
+            });
+        },
+
+        add({ type = 'info', title = '', message = '', link = null }) {
+            const id = this.nextId++;
+            this.toasts.push({ id, type, title, message, link, visible: true });
+
+            // 5초 뒤 사라진다
+            setTimeout(() => this.dismiss(id), 5000);
+        },
+
+        dismiss(id) {
+            const toast = this.toasts.find(t => t.id === id);
+            if (!toast) return;
+
+            toast.visible = false;
+            setTimeout(() => {
+                this.toasts = this.toasts.filter(t => t.id !== id);
+            }, 300);
+        },
+
+        // 같은 사이트 안의 경로(/로 시작, //로 시작하지 않음)로만 이동한다
+        open(toast) {
+            const link = toast.link;
+            if (typeof link === 'string' && link.startsWith('/')
+                && new URL(link, window.location.origin).origin === window.location.origin) {
+                window.location.href = link;
+            } else {
+                this.dismiss(toast.id);
+            }
+        }
+    }
+}
+</script>
