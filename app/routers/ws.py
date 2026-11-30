@@ -2,6 +2,9 @@ from fastapi import APIRouter, WebSocket
 from fastapi import WebSocketDisconnect
 from app.services.websocket import manager
 import json
+from fastapi import Request
+from fastapi.responses import HTMLResponse
+from app.templating import templates
 
 router = APIRouter(tags=["websocket"])
 
@@ -92,3 +95,9 @@ async def websocket_chat(
                 }),
                 room_id
             )
+
+
+@router.get("/chat-test", response_class=HTMLResponse)
+async def chat_test_page(request: Request):
+    """채팅 테스트 페이지"""
+    return templates.TemplateResponse(request, "chat_test.html")
