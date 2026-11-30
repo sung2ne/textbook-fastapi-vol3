@@ -125,3 +125,47 @@ def create_system_message(
     )
     session.add(message)
     return message
+
+
+def create_message(
+    session: Session,
+    room_id: int,
+    sender_id: int,
+    content: str,
+    message_type: MessageType = MessageType.TEXT
+) -> Message:
+    """메시지 생성"""
+    message = Message(
+        room_id=room_id,
+        sender_id=sender_id,
+        content=content,
+        message_type=message_type
+    )
+    session.add(message)
+
+    # 채팅방 업데이트 시간 갱신
+    room = session.get(ChatRoom, room_id)
+    if room:
+        room.updated_at = datetime.now()
+
+    session.commit()
+    session.refresh(message)
+    return message
+
+
+def get_messages(
+    session: Session,
+    room_id: int,
+    limit: int = 50,
+    before_id: int | None = None
+) -> list[Message]:
+    """메시지 목록 조회"""
+    query = select(Message).where(Message.room_id == room_id)
+
+    if before_id:
+        query = query.where(Message.id < before_id)
+
+    query = query.order_by(Message.id.desc()).limit(limit)
+
+    messages = session.exec(query).all()
+    return list(reversed(messages))  # 시간순 정렬

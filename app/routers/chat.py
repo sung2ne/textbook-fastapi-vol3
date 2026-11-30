@@ -10,6 +10,10 @@ from app.schemas.chat import (
     ChatRoomList
 )
 from app.crud import chat as chat_crud
+from app.services.chat_manager import chat_manager
+from fastapi import Request
+from fastapi.responses import HTMLResponse
+from app.dependencies import get_templates
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -137,4 +141,25 @@ async def close_room(
 
     room = chat_crud.close_chat_room(session, room_id)
 
+    await chat_manager.broadcast_to_room(
+        room_id, {"type": "room_closed", "room_id": room_id}
+    )
+
     return room_response(room)
+
+
+@router.get("/rooms/{room_id}/view", response_class=HTMLResponse)
+async def chat_room_page(
+    request: Request,
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+    templates=Depends(get_templates)
+):
+    """채팅 화면 (참여자·관리자만)"""
+    room = get_accessible_room(session, room_id, current_user)
+    return templates.TemplateResponse(
+        request,
+        "chat_room.html",
+        {"room_id": room.id, "room_title": room.title}
+    )

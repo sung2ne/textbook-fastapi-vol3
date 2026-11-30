@@ -5,99 +5,133 @@ import json
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from app.templating import templates
+from sqlmodel import Session
+from app.database import engine
+from app.services.chat_manager import chat_manager
+from app.services.ws_auth import (
+    get_ws_user, ws_reject, WS_FORBIDDEN, WS_NOT_FOUND
+)
+from app.services.ws_guard import (
+    read_event, send_error, RateLimit, MAX_MESSAGE_LENGTH
+)
+from app.crud import chat as chat_crud
+from app.models.chat import ChatRoomStatus
+from app.schemas.chat import WSMessageType
 
 router = APIRouter(tags=["websocket"])
 
 
-@router.websocket("/ws/hello")
-async def websocket_hello(websocket: WebSocket):
-    """간단한 WebSocket 테스트"""
-    # 1. 연결 수락
-    await websocket.accept()
+@router.websocket("/ws/chat/{room_id}")
+async def websocket_chat(websocket: WebSocket, room_id: int):
+    """채팅 WebSocket"""
+    # 1. 출처와 로그인 확인 (실패하면 get_ws_user가 연결을 닫아 준다)
+    user = await get_ws_user(websocket)
+    if user is None:
+        return
 
-    # 2. 환영 메시지 전송
-    await websocket.send_text("WebSocket에 연결되었습니다!")
+    # 2. 채팅방과 권한 확인 (DB 세션은 이 블록 안에서만 쓰고 바로 닫는다)
+    reject = None
+    with Session(engine) as db:
+        room = chat_crud.get_chat_room(db, room_id)
+        if room is None:
+            reject = (WS_NOT_FOUND, "채팅방이 없습니다")
+        elif not user.is_admin and user.id not in (room.customer_id, room.agent_id):
+            reject = (WS_FORBIDDEN, "권한이 없습니다")
+    if reject:
+        await ws_reject(websocket, *reject)
+        return
 
-    # 3. 연결 종료
-    await websocket.close()
-
-
-@router.websocket("/ws/echo")
-async def websocket_echo(websocket: WebSocket):
-    """에코 서버 - 받은 메시지를 그대로 반환"""
-    await websocket.accept()
-    print("클라이언트 연결됨")
-
-    try:
-        while True:
-            # 메시지 수신
-            message = await websocket.receive_text()
-            print(f"받음: {message}")
-
-            # 메시지 반환 (에코)
-            await websocket.send_text(message)
-
-    except WebSocketDisconnect:
-        print("클라이언트 연결 종료")
-
-
-@router.websocket("/ws/chat/{room_id}/{user_id}")
-async def websocket_chat(
-    websocket: WebSocket,
-    room_id: str,
-    user_id: str
-):
-    """사용자 정보가 있는 채팅 서버"""
-    conn = await manager.connect(websocket, room_id, user_id)
-
-    # 입장 알림
-    users = manager.get_room_users(room_id)
-    await manager.broadcast_to_room(
-        json.dumps({
-            "type": "join",
-            "user_id": user_id,
-            "users": users,
-            "message": f"{user_id}님이 입장했습니다."
-        }),
-        room_id
-    )
+    # 3. 연결과 입장 알림 (같은 사용자의 다른 탭이 이미 있으면 알리지 않는다)
+    first_tab = not chat_manager.is_user_online(room_id, user.id)
+    conn = await chat_manager.connect(websocket, room_id, user.id, user.name)
+    limiter = RateLimit(max_events=30, per_seconds=10)
 
     try:
-        while True:
-            data = await websocket.receive_json()
-
-            # 메시지 브로드캐스트
-            await manager.broadcast_to_room(
-                json.dumps({
-                    "type": "message",
-                    "user_id": user_id,
-                    "content": data.get("content", "")
-                }),
-                room_id
+        # 입장 알림도 try 안에서 보낸다 (도중에 끊겨도 finally가 정리한다)
+        if first_tab:
+            await chat_manager.broadcast_to_room(
+                room_id,
+                {
+                    "type": "user_joined",
+                    "user_id": user.id,
+                    "user_name": user.name,
+                    "online_users": chat_manager.get_room_users(room_id)
+                }
             )
+
+        while True:
+            # 4. 메시지 수신: 속도 제한, 형식 검사
+            data = await read_event(websocket)
+            if not limiter.allow():
+                await websocket.close(code=1008, reason="메시지를 너무 빠르게 보내고 있습니다")
+                break
+            if data is None:
+                await send_error(websocket, "잘못된 메시지 형식입니다.")
+                continue
+
+            msg_type = data.get("type")
+
+            if msg_type == WSMessageType.SEND_MESSAGE:
+                content = data.get("content")
+                if not isinstance(content, str):
+                    continue
+                # NUL 문자(\u0000)는 PostgreSQL이 저장하지 못하므로 지운다. 지운 뒤에 빈 글인지 본다
+                content = content.replace("\x00", "").strip()
+                if not content:
+                    continue
+                try:
+                    content.encode("utf-8")  # 짝 없는 서로게이트(\ud800)는 UTF-8로 바꿀 수 없다
+                except UnicodeEncodeError:
+                    await send_error(websocket, "저장할 수 없는 글자가 들어 있습니다.")
+                    continue
+                if len(content) > MAX_MESSAGE_LENGTH:
+                    await send_error(websocket, f"메시지는 {MAX_MESSAGE_LENGTH}자까지 보낼 수 있습니다.")
+                    continue
+
+                # 메시지 저장: 저장하는 순간만 DB를 연다. 방송할 내용은 세션이 열린 동안 만든다
+                payload = None
+                with Session(engine) as db:
+                    room = chat_crud.get_chat_room(db, room_id)
+                    if room is not None and room.status != ChatRoomStatus.CLOSED:
+                        message = chat_crud.create_message(
+                            session=db,
+                            room_id=room_id,
+                            sender_id=user.id,
+                            content=content
+                        )
+                        payload = {
+                            "id": message.id,
+                            "room_id": message.room_id,
+                            "sender_id": message.sender_id,
+                            "sender_name": user.name,
+                            "content": message.content,
+                            "message_type": message.message_type.value,
+                            "created_at": message.created_at.isoformat()
+                        }
+
+                if payload is None:
+                    await send_error(websocket, "종료된 상담입니다.")
+                    continue
+
+                # 방 전체에 전송
+                await chat_manager.broadcast_to_room(room_id, {"type": "new_message", "message": payload})
+
+            else:
+                await send_error(websocket, "알 수 없는 메시지 종류입니다.")
 
     except WebSocketDisconnect:
         pass
 
     finally:
-        # 어떤 이유로 끝나든 연결을 정리합니다
-        manager.disconnect(room_id, conn)
-
-        # 퇴장 알림
-        users = manager.get_room_users(room_id)
-        if users:
-            await manager.broadcast_to_room(
-                json.dumps({
-                    "type": "leave",
-                    "user_id": user_id,
-                    "users": users,
-                    "message": f"{user_id}님이 퇴장했습니다."
-                }),
-                room_id
+        # 5. 어떤 이유로 끝나든 연결을 정리하고, 마지막 탭이 닫혔을 때만 퇴장을 알린다
+        chat_manager.disconnect(room_id, conn)
+        if not chat_manager.is_user_online(room_id, user.id):
+            await chat_manager.broadcast_to_room(
+                room_id,
+                {
+                    "type": "user_left",
+                    "user_id": user.id,
+                    "user_name": user.name,
+                    "online_users": chat_manager.get_room_users(room_id)
+                }
             )
-
-
-@router.get("/chat-test", response_class=HTMLResponse)
-async def chat_test_page(request: Request):
-    """채팅 테스트 페이지"""
-    return templates.TemplateResponse(request, "chat_test.html")
