@@ -19,6 +19,7 @@ from app.crud import chat as chat_crud
 from app.models.chat import ChatRoomStatus
 from app.schemas.chat import WSMessageType
 from datetime import datetime
+from app.services.notification_manager import notification_manager
 
 router = APIRouter(tags=["websocket"])
 
@@ -204,3 +205,68 @@ async def websocket_chat(websocket: WebSocket, room_id: int):
                     "online_users": chat_manager.get_room_users(room_id)
                 }
             )
+
+
+@router.websocket("/ws/notifications")
+async def websocket_notifications(websocket: WebSocket):
+    """알림 WebSocket"""
+    # 1. 출처와 로그인 확인 (실패하면 get_ws_user가 연결을 닫아 준다)
+    user = await get_ws_user(websocket)
+    if user is None:
+        return
+
+    # 2. 연결 (수락은 connect가 한다)
+    conn = await notification_manager.connect(websocket, user.id)
+
+    limiter = RateLimit(max_events=30, per_seconds=10)
+
+    try:
+        # 3. 연결 성공 메시지 (연결 직후에 클라이언트가 끊어도 finally가 정리하도록 try 안에서 보낸다)
+        await websocket.send_json({
+            "type": "connected",
+            "message": "알림 연결되었습니다."
+        })
+
+        while True:
+            # 4. 클라이언트 메시지 대기 (Ping/Pong 또는 명령)
+            data = await read_event(websocket)
+            if not limiter.allow():
+                await websocket.close(code=1008, reason="메시지를 너무 빠르게 보내고 있습니다")
+                break
+            if data is None:
+                await send_error(websocket, "잘못된 메시지 형식입니다.")
+                continue
+
+            msg_type = data.get("type")
+
+            if msg_type == "ping":
+                await websocket.send_json({"type": "pong"})
+
+            elif msg_type == "mark_read":
+                # 알림 읽음 처리 (DB는 처리하는 동안만 연다)
+                notification_id = data.get("notification_id")
+                if not isinstance(notification_id, int) or isinstance(notification_id, bool):
+                    await send_error(websocket, "notification_id는 정수여야 합니다.")
+                    continue
+
+                from app.crud import notification as notif_crud  # Ch 03에서 만든다
+                with Session(engine) as db:
+                    found = notif_crud.mark_as_read(db, notification_id, user.id)
+
+                if found:
+                    await websocket.send_json({
+                        "type": "read_success",
+                        "notification_id": notification_id
+                    })
+                else:
+                    await send_error(websocket, "알림을 찾을 수 없습니다.")
+
+            else:
+                await send_error(websocket, "알 수 없는 메시지 종류입니다.")
+
+    except WebSocketDisconnect:
+        pass
+
+    finally:
+        # 어떤 이유로 끝나든 이 연결만 정리한다 (같은 사용자의 다른 연결은 그대로)
+        notification_manager.disconnect(user.id, conn)
