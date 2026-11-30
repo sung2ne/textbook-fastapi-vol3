@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/notification.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/recommendation.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/frontend.css') }}">
 
     {# 페이지별 CSS #}
     {% block head %}{% endblock %}
@@ -17,6 +18,11 @@
 <body>
     {# 네비게이션 #}
     {% include "components/navbar.html" %}
+
+    {# AI 검색 #}
+    <div class="container mt-3">
+        {% include "components/ai_search.html" %}
+    </div>
 
     {# 플래시 메시지 #}
     {% include "components/flash.html" %}
@@ -34,6 +40,8 @@
     <script src="{{ url_for('static', path='js/cart.js') }}"></script>
     <script src="{{ url_for('static', path='js/recommendation.js') }}"></script>
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.10/dist/ext/sse.js"></script>
+    <script src="{{ url_for('static', path='js/frontend.js') }}"></script>
     <script defer src="https://unpkg.com/alpinejs@3.17.5/dist/cdn.min.js"></script>
 
     {# 페이지별 JS #}

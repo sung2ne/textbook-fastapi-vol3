@@ -1,0 +1,149 @@
+<div
+    x-data="aiSearch({{ 'true' if current_user else 'false' }})"
+    class="ai-search"
+    @click.outside="showResults = false"
+>
+    <!-- 검색 입력 -->
+    <div class="input-group">
+        <input
+            type="search"
+            x-model="query"
+            @input.debounce.400ms="!aiMode && search()"
+            @keydown.enter="search()"
+            @keydown.escape="showResults = false"
+            @focus="showResults = searched"
+            placeholder="무엇을 찾으시나요? (예: 운동할 때 쓸 무선 이어폰)"
+            aria-label="상품 검색"
+            class="form-control"
+        >
+        <button
+            type="button"
+            x-show="loggedIn"
+            style="display: none;"
+            @click="toggleAi()"
+            :class="aiMode ? 'btn btn-primary' : 'btn btn-outline-secondary'"
+            title="AI 검색 모드(Enter나 검색 단추를 눌렀을 때 AI가 검색어를 분석합니다)"
+        >AI</button>
+        <button type="button" class="btn btn-outline-primary" @click="search()">검색</button>
+    </div>
+
+    <!-- AI 분석 표시 -->
+    <div x-show="aiMode && analysis" style="display: none;" class="small text-muted mt-1">
+        AI 분석: <span x-text="analysis"></span>
+    </div>
+
+    <!-- 검색 결과 -->
+    <div x-show="showResults" style="display: none;" class="search-results shadow">
+        <div x-show="loading" class="p-3 text-muted">검색 중...</div>
+        <div x-show="error" class="p-3 text-danger" x-text="error"></div>
+
+        <template x-for="product in results" :key="product.id">
+            <a :href="`/products/${product.slug}`" class="result-item">
+                <img :src="product.image" :alt="product.name">
+                <div>
+                    <div class="fw-semibold" x-text="product.name"></div>
+                    <div class="text-primary" x-text="formatPrice(product.price)"></div>
+                    <div x-show="product.match_reason" class="small text-success" x-text="product.match_reason"></div>
+                </div>
+            </a>
+        </template>
+
+        <div x-show="!loading && !error && searched && results.length === 0" class="p-3">
+            <div>검색 결과가 없습니다.</div>
+            <button
+                type="button"
+                x-show="loggedIn"
+                style="display: none;"
+                @click="ask()"
+                class="btn btn-sm btn-outline-primary mt-2"
+            >AI에게 추천 요청하기</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function aiSearch(loggedIn) {
+    return {
+        loggedIn,
+        query: '',
+        aiMode: false,
+        results: [],
+        analysis: '',
+        error: '',
+        loading: false,
+        searched: false,
+        showResults: false,
+        seq: 0,
+
+        toggleAi() {
+            this.aiMode = !this.aiMode;
+            this.results = [];
+            this.analysis = '';
+            this.error = '';
+            this.searched = false;
+            this.showResults = false;
+        },
+
+        async search() {
+            const query = this.query.trim();
+            if (query.length < 2) {
+                this.results = [];
+                this.showResults = false;
+                return;
+            }
+
+            const mySeq = ++this.seq;
+            this.loading = true;
+            this.searched = true;
+            this.showResults = true;
+            this.error = '';
+
+            try {
+                const res = await fetch(this.aiMode ? '/api/search/ai' : '/api/search/basic', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query })
+                });
+                if (mySeq !== this.seq) return;  // 더 새 요청이 있으면 이 응답은 버린다
+
+                if (!res.ok) {
+                    this.results = [];
+                    this.error = await this.detail(res);
+                    return;
+                }
+
+                const data = await res.json();
+                this.results = data.products;
+                this.analysis = data.analysis || '';
+            } catch (e) {
+                if (mySeq === this.seq) {
+                    this.results = [];
+                    this.error = '검색 중 오류가 발생했습니다.';
+                }
+            } finally {
+                if (mySeq === this.seq) this.loading = false;
+            }
+        },
+
+        // 서버가 준 detail 문장만 보여 준다(401·429 등)
+        async detail(res) {
+            try {
+                const body = await res.json();
+                return typeof body.detail === 'string' ? body.detail : '검색하지 못했습니다.';
+            } catch {
+                return '검색하지 못했습니다.';
+            }
+        },
+
+        // 결과가 없을 때 챗봇 위젯(Ch 03)에게 질문을 넘긴다
+        ask() {
+            Alpine.store('chat').ask(`"${this.query.trim()}" 관련 상품을 추천해 주세요.`);
+            this.showResults = false;
+        },
+
+        formatPrice(price) {
+            return new Intl.NumberFormat('ko-KR').format(price) + '원';
+        }
+    }
+}
+</script>

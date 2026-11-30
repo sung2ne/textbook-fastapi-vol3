@@ -1,0 +1,44 @@
+/* AI가 쓴 글·사용자 글은 HTML로 해석하지 않고 글자로 넣는다. 줄바꿈은 CSS가 맡는다. */
+.pre-line {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.ai-search {
+    position: relative;
+    max-width: 640px;
+}
+
+.search-results {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 4px;
+    max-height: 420px;
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 8px;
+    z-index: 1050;
+}
+
+.result-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #f0f0f0;
+    text-decoration: none;
+    color: inherit;
+}
+
+.result-item:hover {
+    background: #f5f5f5;
+}
+
+.result-item img {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 6px;
+}
