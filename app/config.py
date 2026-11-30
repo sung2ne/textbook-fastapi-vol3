@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     AI_DAILY_BUDGET_USD: float = 5.0  # 하루 비용 한도 (USD)
     AI_DAILY_LIMIT_PER_USER: int = 50  # 사용자 한 명의 하루 AI 호출 횟수
     AI_MAX_INPUT_CHARS: int = 4000  # 사용자가 보내는 글의 최대 길이
+    AI_MODEL_EMBEDDING: str = "text-embedding-3-small"  # 상품 임베딩 (PART 08 Ch 03)
 
 @lru_cache
 def get_settings() -> Settings:
