@@ -95,8 +95,176 @@
                     장바구니 담기
                 </button>
             </div>
+
+            <!-- AI 한 줄 요약(게시된 것만) -->
+            <div class="rec-section mt-4">
+                <div
+                    hx-get="/products/{{ product.id }}/ai-summary"
+                    hx-trigger="load"
+                    hx-swap="innerHTML"
+                    class="rec-slot"
+                ></div>
+            </div>
         </div>
     </div>
+
+    <!-- 리뷰 -->
+    <section
+        class="mt-5"
+        x-data="reviewSection({{ product.id }}, {{ 'true' if current_user else 'false' }})"
+    >
+        <h3 class="mb-3">리뷰</h3>
+
+        <!-- AI 리뷰 요약: 저장된 값을 읽어 보여 준다 -->
+        <div x-show="summary.total_reviews > 0" style="display: none; background: #fff8e1;" class="p-3 rounded mb-4">
+            <span class="badge bg-primary">AI 리뷰 분석</span>
+            <span class="small text-muted ms-2">
+                리뷰 <span x-text="summary.total_reviews"></span>개 · 평균 <span x-text="summary.average_rating"></span>점
+            </span>
+            <p class="pre-line mt-2 mb-2" x-text="summary.summary || '요약을 준비하고 있습니다.'"></p>
+            <div class="row">
+                <div class="col-md-6">
+                    <strong class="text-success">장점</strong>
+                    <ul><template x-for="item in summary.pros"><li x-text="item"></li></template></ul>
+                </div>
+                <div class="col-md-6">
+                    <strong class="text-danger">단점</strong>
+                    <ul><template x-for="item in summary.cons"><li x-text="item"></li></template></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 키워드 -->
+        <div x-show="keywords.length > 0" style="display: none;" class="mb-3">
+            <template x-for="kw in keywords" :key="kw.word">
+                <span class="badge bg-light text-dark border me-1">
+                    <span x-text="kw.word"></span> <span class="text-muted" x-text="kw.count"></span>
+                </span>
+            </template>
+        </div>
+
+        <!-- 대표 리뷰 -->
+        <template x-for="review in reviews" :key="review.id">
+            <div class="border rounded p-3 mb-2">
+                <div>
+                    <span class="text-warning" x-text="'★'.repeat(review.rating)"></span>
+                    <span class="small text-muted ms-2" x-text="review.user_name"></span>
+                </div>
+                <div class="pre-line" x-text="review.content"></div>
+            </div>
+        </template>
+        <p x-show="reviews.length === 0" style="display: none;" class="text-muted">아직 리뷰가 없습니다.</p>
+
+        <!-- 리뷰 작성 -->
+        <div class="mt-4">
+            <p x-show="!loggedIn" class="text-muted">리뷰를 쓰려면 <a href="/login">로그인</a>하세요.</p>
+
+            <form x-show="loggedIn" style="display: none;" @submit.prevent="submit()">
+                <h4 class="h6">리뷰 작성하기</h4>
+                <select x-model.number="form.rating" class="form-select w-auto mb-2" aria-label="평점">
+                    <template x-for="n in [5, 4, 3, 2, 1]" :key="n">
+                        <option :value="n" x-text="'★'.repeat(n)"></option>
+                    </template>
+                </select>
+                <textarea
+                    x-model="form.content"
+                    rows="4"
+                    maxlength="2000"
+                    class="form-control mb-2"
+                    placeholder="상품에 대한 솔직한 리뷰를 남겨 주세요. (5자 이상)"
+                ></textarea>
+                <button type="submit" class="btn btn-primary" :disabled="submitting">리뷰 등록</button>
+                <span x-show="message" style="display: none;" class="ms-3" :class="ok ? 'text-success' : 'text-danger'" x-text="message"></span>
+            </form>
+        </div>
+    </section>
+
+    <script>
+    function reviewSection(productId, loggedIn) {
+        return {
+            loggedIn,
+            summary: { summary: '', pros: [], cons: [], total_reviews: 0, average_rating: 0 },
+            keywords: [],
+            reviews: [],
+            form: { rating: 5, content: '' },
+            message: '',
+            ok: false,
+            submitting: false,
+
+            // Alpine이 자동으로 한 번 부른다
+            async init() {
+                await this.reload();
+            },
+
+            async reload() {
+                await Promise.all([this.loadSummary(), this.loadKeywords(), this.loadReviews()]);
+            },
+
+            async getJson(path) {
+                const res = await fetch(`/api/products/${productId}/${path}`);
+                return res.ok ? await res.json() : null;
+            },
+
+            async loadSummary() {
+                const data = await this.getJson('review-summary');
+                if (data) this.summary = data;
+            },
+
+            async loadKeywords() {
+                const data = await this.getJson('keywords');
+                if (data) this.keywords = data.keywords.slice(0, 10);
+            },
+
+            async loadReviews() {
+                const data = await this.getJson('representative-reviews');
+                if (data) this.reviews = data.reviews;
+            },
+
+            async submit() {
+                const content = this.form.content.trim();
+                if (content.length < 5) {
+                    this.say(false, '리뷰는 5자 이상 써 주세요.');
+                    return;
+                }
+
+                this.submitting = true;
+                try {
+                    const res = await fetch(`/api/products/${productId}/reviews`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ rating: Number(this.form.rating), content })
+                    });
+
+                    // 응답 코드로 원인을 가른다(PART 09 Ch 01)
+                    const errors = {
+                        401: '로그인이 필요합니다.',
+                        403: '구매한 상품에만 리뷰를 쓸 수 있습니다.',
+                        404: '상품을 찾을 수 없습니다.',
+                        409: '이미 이 상품에 리뷰를 썼습니다.',
+                        422: '평점은 1~5, 내용은 5자 이상 2000자 이하로 써 주세요.'
+                    };
+                    if (!res.ok) {
+                        this.say(false, errors[res.status] || '리뷰를 등록하지 못했습니다.');
+                        return;
+                    }
+
+                    this.form.content = '';
+                    this.say(true, '리뷰가 등록되었습니다. 분석 결과와 대표 리뷰는 잠시 뒤에 반영됩니다.');
+                    await this.reload();
+                } catch (e) {
+                    this.say(false, '리뷰를 등록하지 못했습니다.');
+                } finally {
+                    this.submitting = false;
+                }
+            },
+
+            say(ok, message) {
+                this.ok = ok;
+                this.message = message;
+            }
+        }
+    }
+    </script>
 
     <!-- 함께 구매한 상품 -->
     <section class="rec-section mt-5">

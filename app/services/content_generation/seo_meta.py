@@ -54,3 +54,19 @@ def published_seo(product_id: int) -> dict | None:
         ).first()
 
         return json.loads(row.content) if row else None
+
+
+def published_description(product_id: int) -> dict | None:
+    """게시된 상품 설명(AI 생성) 중 가장 최근 것. 초안·승인만 된 것은 읽지 않습니다."""
+    with Session(engine) as session:
+        row = session.exec(
+            select(GeneratedContent)
+            .where(
+                GeneratedContent.product_id == product_id,
+                GeneratedContent.content_type == ContentType.DESCRIPTION,
+                GeneratedContent.status == ContentStatus.PUBLISHED
+            )
+            .order_by(col(GeneratedContent.created_at).desc())
+        ).first()
+
+        return json.loads(row.content) if row else None
