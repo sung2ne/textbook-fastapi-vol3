@@ -215,3 +215,39 @@ async def search_room_messages(
     )
 
     return {"results": results, "keyword": q}
+
+
+@router.post("/rooms/{room_id}/read")
+async def mark_room_read(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """채팅방 메시지 읽음 처리"""
+    get_accessible_room(session, room_id, current_user)
+
+    count = chat_crud.mark_room_messages_read(
+        session=session,
+        room_id=room_id,
+        user_id=current_user.id
+    )
+
+    return {"read_count": count}
+
+
+@router.get("/rooms/{room_id}/unread")
+async def get_unread_count(
+    room_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """읽지 않은 메시지 수"""
+    get_accessible_room(session, room_id, current_user)
+
+    count = chat_crud.get_unread_count(
+        session=session,
+        room_id=room_id,
+        user_id=current_user.id
+    )
+
+    return {"unread_count": count}

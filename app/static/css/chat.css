@@ -18,3 +18,59 @@
     display: block;
     white-space: pre-wrap;  /* 메시지 안의 줄바꿈을 그대로 보여 준다 */
 }
+
+.message {
+    padding: 8px 10px 22px;
+    margin: 5px;
+    border-radius: 10px;
+    position: relative;
+}
+
+.message.sent {
+    background: #007bff;
+    color: white;
+    margin-left: 50px;
+}
+
+.message.received {
+    background: #f1f1f1;
+    margin-right: 50px;
+}
+
+.message .sender {
+    display: block;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.message .time {
+    font-size: 11px;
+    opacity: 0.7;
+}
+
+.message .read-status {
+    font-size: 11px;
+    color: #999;
+    position: absolute;
+    bottom: 2px;
+    right: 10px;
+}
+
+.message.sent .read-status {
+    color: rgba(255,255,255,0.7);
+}
+
+.message.read .read-status {
+    color: #4caf50;
+}
+
+.message.sent.read .read-status {
+    color: #90ee90;
+}
+
+.chat-notice {
+    text-align: center;
+    color: #888;
+    font-size: 12px;
+    margin: 8px 0;
+}

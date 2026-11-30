@@ -17,6 +17,7 @@ from app.services.ws_guard import (
 from app.crud import chat as chat_crud
 from app.models.chat import ChatRoomStatus
 from app.schemas.chat import WSMessageType
+from datetime import datetime
 
 router = APIRouter(tags=["websocket"])
 
@@ -123,6 +124,49 @@ async def websocket_chat(websocket: WebSocket, room_id: int):
 
                 # 방 전체에 전송
                 await chat_manager.broadcast_to_room(room_id, {"type": "new_message", "message": payload})
+
+            elif msg_type == WSMessageType.READ_MESSAGES:
+                # 특정 메시지 읽음 처리
+                raw_ids = data.get("message_ids")
+                if not isinstance(raw_ids, list) or len(raw_ids) > 100:
+                    await send_error(websocket, "message_ids는 100개 이하의 목록이어야 합니다.")
+                    continue
+                message_ids = [
+                    i for i in raw_ids
+                    if isinstance(i, int) and not isinstance(i, bool)
+                ]
+
+                with Session(engine) as db:
+                    updated = chat_crud.mark_messages_read(db, room_id, user.id, message_ids)
+
+                # 실제로 읽음 처리된 번호만 상대에게 알림
+                if updated:
+                    await chat_manager.broadcast_to_room(
+                        room_id,
+                        {
+                            "type": "messages_read",
+                            "message_ids": updated,
+                            "read_by": user.id,
+                            "read_at": datetime.now().isoformat()
+                        },
+                        exclude_user=user.id
+                    )
+
+            elif msg_type == WSMessageType.READ_ALL:
+                # 모든 메시지 읽음 처리
+                with Session(engine) as db:
+                    count = chat_crud.mark_room_messages_read(db, room_id, user.id)
+
+                if count > 0:
+                    await chat_manager.broadcast_to_room(
+                        room_id,
+                        {
+                            "type": "all_messages_read",
+                            "read_by": user.id,
+                            "read_at": datetime.now().isoformat()
+                        },
+                        exclude_user=user.id
+                    )
 
             else:
                 await send_error(websocket, "알 수 없는 메시지 종류입니다.")

@@ -4,6 +4,8 @@ from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
 from sqlmodel import Session, select, func, col
 from app.models.chat import Message, ChatRoom
 from app.models.user import User
+from sqlalchemy import update
+from sqlmodel import col
 
 
 def create_chat_room(
@@ -268,3 +270,88 @@ def delete_message(
 
     session.commit()
     return True
+
+
+def mark_messages_read(
+    session: Session,
+    room_id: int,
+    user_id: int,
+    message_ids: list[int]
+) -> list[int]:
+    """지정한 메시지 읽음 처리 (실제로 바뀐 번호를 돌려준다)"""
+    messages = session.exec(
+        select(Message).where(
+            Message.room_id == room_id,       # 이 방의 메시지만
+            Message.sender_id != user_id,     # 본인이 보낸 메시지는 제외
+            Message.is_read == False,
+            col(Message.id).in_(message_ids)
+        )
+    ).all()
+
+    now = datetime.now()
+    updated = [m.id for m in messages]
+    for message in messages:
+        message.is_read = True
+        message.read_at = now
+    session.commit()
+
+    return updated
+
+
+def mark_room_messages_read(
+    session: Session,
+    room_id: int,
+    user_id: int
+) -> int:
+    """채팅방의 모든 메시지 읽음 처리"""
+    stmt = (
+        update(Message)
+        .where(
+            Message.room_id == room_id,
+            Message.sender_id != user_id,
+            Message.is_read == False
+        )
+        .values(is_read=True, read_at=datetime.now())
+    )
+
+    result = session.exec(stmt)
+    session.commit()
+
+    return result.rowcount
+
+
+def get_unread_messages(
+    session: Session,
+    room_id: int,
+    user_id: int
+) -> list[Message]:
+    """읽지 않은 메시지 목록"""
+    query = select(Message).where(
+        Message.room_id == room_id,
+        Message.sender_id != user_id,
+        Message.is_read == False
+    ).order_by(Message.created_at)
+
+    return session.exec(query).all()
+
+
+def get_total_unread_count(session: Session, user_id: int) -> int:
+    """전체 안읽은 메시지 수"""
+    # 사용자의 채팅방들
+    room_query = select(ChatRoom.id).where(
+        (ChatRoom.customer_id == user_id) |
+        (ChatRoom.agent_id == user_id)
+    )
+    room_ids = session.exec(room_query).all()
+
+    if not room_ids:
+        return 0
+
+    # 안읽은 메시지 수
+    count_query = select(func.count(Message.id)).where(
+        col(Message.room_id).in_(room_ids),
+        Message.sender_id != user_id,
+        Message.is_read == False
+    )
+
+    return session.exec(count_query).one()

@@ -143,3 +143,208 @@ async function loadOlderMessages(chatHistory, container, currentUserId) {
     renderMessages(container, older, currentUserId, true);
     container.scrollTop = container.scrollHeight - before;
 }
+
+class ChatClient {
+    constructor(roomId, userId, container) {
+        this.roomId = roomId;
+        this.userId = userId;
+        this.container = container;
+        this.ws = null;
+        this.unreadMessageIds = [];
+        this.chatHistory = new ChatHistory(roomId);
+    }
+
+    connect() {
+        const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+        this.ws = new WebSocket(`${scheme}://${location.host}/ws/chat/${this.roomId}`);
+
+        this.ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            this.handleMessage(data);
+        };
+
+        // 서버가 거절하거나 닫으면 이유를 알리고 입력을 막는다 (코드는 Ch 03의 표)
+        this.ws.onclose = (event) => {
+            this.showNotice(this.closeReason(event.code));
+            this.setInputEnabled(false);
+        };
+
+        // 가려져 있던 탭이 다시 보이면 쌓아 둔 읽음 처리를 보낸다
+        document.addEventListener('visibilitychange', () => {
+            if (this.isVisible()) this.markAllAsRead();
+        });
+
+        // 맨 위까지 올리면 이전 메시지를 이어서 불러온다
+        this.container.addEventListener('scroll', () => {
+            if (this.container.scrollTop === 0) {
+                loadOlderMessages(this.chatHistory, this.container, this.userId);
+            }
+        });
+
+        this.bindInput();
+    }
+
+    handleMessage(data) {
+        switch (data.type) {
+            case 'history':
+                // 연결(재연결 포함) 직후의 최근 메시지: 화면을 비우고 그린다
+                this.container.replaceChildren();
+                renderMessages(this.container, data.messages, this.userId);
+                this.chatHistory.setInitial(data.messages);
+                this.scrollToBottom();
+
+                // 내가 보낸 게 아니고 아직 읽지 않은 메시지는 읽음 처리 대기열에 넣는다
+                this.unreadMessageIds = data.messages
+                    .filter(m => m.sender_id !== this.userId && !m.is_read)
+                    .map(m => m.id);
+                if (this.isVisible()) this.markAllAsRead();
+                break;
+
+            case 'new_message': {
+                // renderMessages는 Ch 04에서 만든 함수 (글은 textContent로 넣는다)
+                const wasAtBottom = this.isNearBottom();
+                renderMessages(this.container, [data.message], this.userId);
+                if (wasAtBottom || data.message.sender_id === this.userId) this.scrollToBottom();
+
+                // 내가 보낸 게 아니고, 화면에 있으면 바로 읽음 처리
+                if (data.message.sender_id !== this.userId && this.isVisible()) {
+                    this.markAsRead([data.message.id]);
+                } else if (data.message.sender_id !== this.userId) {
+                    // 나중에 읽음 처리할 메시지 저장
+                    this.unreadMessageIds.push(data.message.id);
+                }
+                break;
+            }
+
+            case 'messages_read':
+                // 상대가 내 메시지를 읽음: 화면 표시만 바꾼다
+                this.updateReadStatus(data.message_ids);
+                break;
+
+            case 'all_messages_read':
+                // 상대가 내 메시지를 모두 읽음: 내가 보낸 메시지의 표시만 바꾼다
+                this.container.querySelectorAll('.message.sent').forEach(el => {
+                    this.markElementRead(el);
+                });
+                break;
+
+            case 'user_joined':
+                if (data.user_id !== this.userId) this.showNotice(`${data.user_name}님이 입장했습니다.`);
+                break;
+
+            case 'user_left':
+                this.showNotice(`${data.user_name}님이 퇴장했습니다.`);
+                break;
+
+            case 'room_closed':
+                this.showNotice('상담이 종료되었습니다.');
+                this.setInputEnabled(false);
+                break;
+
+            case 'error':
+                this.showNotice(data.message);
+                break;
+        }
+    }
+
+    // 메시지 전송: 보냈으면 true
+    sendMessage(content) {
+        const text = content.trim();
+        if (!text || this.ws.readyState !== WebSocket.OPEN) return false;
+
+        this.ws.send(JSON.stringify({ type: 'send_message', content: text }));
+        return true;
+    }
+
+    // 입력창: Enter 또는 전송 단추로 보낸다 (한글 조합 중의 Enter는 무시한다)
+    bindInput() {
+        const input = document.getElementById('message-input');
+        const button = document.getElementById('send-button');
+
+        const submit = () => {
+            if (this.sendMessage(input.value)) input.value = '';
+        };
+
+        button.addEventListener('click', submit);
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                e.preventDefault();
+                submit();
+            }
+        });
+    }
+
+    setInputEnabled(enabled) {
+        document.getElementById('message-input').disabled = !enabled;
+        document.getElementById('send-button').disabled = !enabled;
+    }
+
+    // 안내 문구 한 줄 (서버가 보낸 이름·글이 섞이므로 textContent로 넣는다)
+    showNotice(text) {
+        const el = document.createElement('div');
+        el.className = 'chat-notice';
+        el.textContent = text;
+        this.container.appendChild(el);
+        this.scrollToBottom();
+    }
+
+    closeReason(code) {
+        if (code === 4401) return '로그인이 필요합니다.';
+        if (code === 4403) return '이 채팅방에 접근할 수 없습니다.';
+        if (code === 4404) return '없는 채팅방입니다.';
+        if (code === 1008) return '메시지를 너무 빠르게 보내 연결이 닫혔습니다.';
+        return '연결이 끊겼습니다. 페이지를 새로 고쳐 다시 연결하세요.';
+    }
+
+    isNearBottom() {
+        const c = this.container;
+        return c.scrollHeight - c.scrollTop - c.clientHeight < 80;
+    }
+
+    scrollToBottom() {
+        this.container.scrollTop = this.container.scrollHeight;
+    }
+
+    markAsRead(messageIds) {
+        if (messageIds.length === 0) return;
+
+        this.ws.send(JSON.stringify({
+            type: 'read_messages',
+            message_ids: messageIds
+        }));
+
+        // 로컬 상태 업데이트
+        this.unreadMessageIds = this.unreadMessageIds.filter(
+            id => !messageIds.includes(id)
+        );
+    }
+
+    // 내가 아직 읽음 처리하지 않은 메시지를 모두 읽음 처리 (서버로 전송)
+    markAllAsRead() {
+        if (this.unreadMessageIds.length === 0) return;
+
+        this.ws.send(JSON.stringify({ type: 'read_all' }));
+        this.unreadMessageIds = [];
+    }
+
+    isVisible() {
+        return document.visibilityState === 'visible';
+    }
+
+    updateReadStatus(messageIds) {
+        messageIds.forEach(id => {
+            const msgEl = this.container.querySelector(`[data-message-id="${id}"]`);
+            if (msgEl) {
+                this.markElementRead(msgEl);
+            }
+        });
+    }
+
+    markElementRead(msgEl) {
+        msgEl.classList.add('read');
+        const statusEl = msgEl.querySelector('.read-status');
+        if (statusEl) {
+            statusEl.textContent = '읽음';
+        }
+    }
+}
