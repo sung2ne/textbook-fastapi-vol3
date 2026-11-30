@@ -12,6 +12,7 @@ from app.routers.notification import get_api_user
 from app.services.ai.guard import AIQuotaExceeded, enforce_user_quota
 from app.services.recommendation.collector import behavior_collector
 from app.services.review_analysis.service import analyze_in_background
+from app.services.review_analysis.keywords import KeywordCloudGenerator, ProductKeywordAggregator
 
 router = APIRouter(prefix="/api/products/{product_id}", tags=["reviews"])
 
@@ -82,3 +83,35 @@ async def create_review(
         analysis = "skipped"
 
     return {"id": review.id, "message": "리뷰가 등록되었습니다.", "analysis": analysis}
+
+
+def get_active_product(session: Session, product_id: int) -> Product:
+    """판매 중인 상품만. 없으면 404"""
+    product = session.get(Product, product_id)
+    if not product or not product.is_active:
+        raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다")
+
+    return product
+
+
+@router.get("/keywords")
+async def get_product_keywords(
+    product_id: int,
+    session: Session = Depends(get_session)
+):
+    """상품 키워드 조회"""
+    get_active_product(session, product_id)
+
+    return await ProductKeywordAggregator().aggregate(session, product_id)
+
+
+@router.get("/keyword-cloud")
+async def get_keyword_cloud(
+    product_id: int,
+    session: Session = Depends(get_session)
+):
+    """워드 클라우드 데이터"""
+    get_active_product(session, product_id)
+    data = await KeywordCloudGenerator().generate(session, product_id)
+
+    return {"data": data}
