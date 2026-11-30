@@ -8,6 +8,8 @@ from app.database import get_session
 from app.dependencies import get_current_user_optional
 from app.crud import cart as cart_crud, product as product_crud
 from app.models import Cart, User
+from app.models.recommendation import ActionType
+from app.services.recommendation.collector import behavior_collector
 from app.schemas.cart import AddToCartRequest, UpdateCartItemRequest, MAX_ITEM_QUANTITY
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
 from fastapi.responses import RedirectResponse
@@ -67,6 +69,8 @@ async def add_to_cart(
 
     # 상품 추가
     item = cart_crud.add_to_cart(session, cart, data.product_id, data.quantity)
+    if user:
+        behavior_collector.track(user.id, product.id, ActionType.CART, value=data.quantity)
 
     # 응답
     response = JSONResponse({

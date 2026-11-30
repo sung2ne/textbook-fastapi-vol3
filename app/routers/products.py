@@ -4,6 +4,8 @@ from sqlmodel import Session
 from app.database import get_session
 from app.dependencies import get_templates
 from app.crud import product as product_crud, category as category_crud
+from app.models.recommendation import ActionType
+from app.services.recommendation.collector import behavior_collector
 
 router = APIRouter(tags=["products"])
 
@@ -85,6 +87,10 @@ async def product_detail(
             limit=4
         )
         related_products = [p for p in related_products if p.id != product.id][:4]
+
+    # 로그인한 사용자의 상품 조회를 추천 데이터로 기록합니다
+    if templates.user:
+        behavior_collector.track(templates.user.id, product.id, ActionType.VIEW)
 
     return templates.TemplateResponse(
         request,

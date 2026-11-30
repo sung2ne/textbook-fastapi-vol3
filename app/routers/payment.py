@@ -14,6 +14,8 @@ from app.services.order_validation import validate_order_access, OrderAccessErro
 from app.services.toss import confirm_payment, PAYMENT_METHOD_MAP
 from app.services.payment_validation import validate_payment, PaymentValidationError
 from app.services.order_notification import order_notification
+from app.models.recommendation import ActionType
+from app.services.recommendation.collector import behavior_collector
 from app.config import settings
 
 router = APIRouter(prefix="/payment", tags=["payment"])
@@ -99,6 +101,11 @@ async def payment_success(
     # 주문 상태 업데이트
     order_crud.update_order_status(session, order, OrderStatus.PAID)
     await order_notification.on_status_changed(session, order)
+    for item in order.items:
+        behavior_collector.track(
+            order.user_id, item.product_id, ActionType.PURCHASE,
+            value=item.quantity, dedup=False
+        )
 
     return templates.TemplateResponse(
         request,

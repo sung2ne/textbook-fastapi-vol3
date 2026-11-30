@@ -11,6 +11,7 @@ from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
 from app.models.notification import Notification, NotificationSetting, NotificationType
 from app.models.notification import UserDevice
 from app.models.chat_log import ChatLog
+from app.models.recommendation import UserBehavior, ProductEmbedding, ActionType
 
 __all__ = [
     "Category", "CategoryCreate", "CategoryUpdate",
@@ -24,4 +25,5 @@ __all__ = [
     "Notification", "NotificationSetting", "NotificationType",
     "UserDevice",
     "ChatLog",
+    "UserBehavior", "ProductEmbedding", "ActionType",
 ]

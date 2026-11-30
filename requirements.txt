@@ -33,3 +33,8 @@ firebase-admin==7.8.0
 
 # 토큰 수 계산 (PART 06 Ch 06)
 tiktoken==0.14.0
+
+# 추천 시스템 (PART 08)
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
