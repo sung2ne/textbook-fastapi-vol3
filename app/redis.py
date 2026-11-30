@@ -26,3 +26,15 @@ async def close_redis():
     if redis_client is not None:
         await redis_client.aclose()
         redis_client = None
+
+
+async def publish(channel: str, message: str) -> int:
+    """채널에 메시지를 발행하고, 메시지를 받은 구독자 수를 돌려줍니다."""
+    client = await get_redis()
+    return await client.publish(channel, message)
+
+
+async def get_pubsub() -> redis.client.PubSub:
+    """구독 전용 PubSub 객체를 만듭니다."""
+    client = await get_redis()
+    return client.pubsub()

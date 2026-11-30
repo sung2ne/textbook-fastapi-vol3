@@ -28,7 +28,9 @@ from app.routers.admin import dashboard as admin_dashboard
 from app.routers.admin import users as admin_users
 from app.routers import chat
 from app.routers import ws  # WebSocket 라우터
+from app.routers import test
 from app.redis import get_redis, close_redis
+from app.services.pubsub_manager import pubsub_manager
 
 # 경로 설정
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,6 +44,7 @@ async def lifespan(app: FastAPI):
     await client.ping()  # 연결은 첫 명령에서 열리므로 ping으로 실제 연결을 확인합니다
     print("✓ Redis 연결됨")
     yield
+    await pubsub_manager.close_all()
     await close_redis()
     print("✓ Redis 연결 종료")
     print(f"👋 {settings.SITE_NAME} 종료")
@@ -133,3 +136,7 @@ app.include_router(chat.router)
 
 # WebSocket 라우터
 app.include_router(ws.router)
+
+# 연동 확인용 (개발 모드에서만)
+if settings.DEBUG:
+    app.include_router(test.router)
