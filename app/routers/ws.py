@@ -125,6 +125,20 @@ async def websocket_chat(websocket: WebSocket, room_id: int):
                 # 방 전체에 전송
                 await chat_manager.broadcast_to_room(room_id, {"type": "new_message", "message": payload})
 
+            elif msg_type == WSMessageType.TYPING:
+                is_typing = data.get("is_typing") is True
+
+                await chat_manager.broadcast_to_room(
+                    room_id,
+                    {
+                        "type": "user_typing",
+                        "user_id": user.id,
+                        "user_name": user.name,
+                        "is_typing": is_typing
+                    },
+                    exclude_user=user.id
+                )
+
             elif msg_type == WSMessageType.READ_MESSAGES:
                 # 특정 메시지 읽음 처리
                 raw_ids = data.get("message_ids")

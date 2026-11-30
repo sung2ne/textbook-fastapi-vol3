@@ -348,3 +348,167 @@ class ChatClient {
         }
     }
 }
+
+class TypingIndicator {
+    constructor(websocket, idleMs = 3000, resendMs = 3000) {
+        this.ws = websocket;
+        this.idleMs = idleMs;        // 이 시간 동안 입력이 없으면 입력 멈춤으로 본다
+        this.resendMs = resendMs;    // 입력이 이어지는 동안 true를 다시 보내는 간격
+        this.isTyping = false;
+        this.lastSent = 0;
+        this.idleTimer = null;
+        this.typingUsers = new Map();  // user_id -> { name, timeout }
+    }
+
+    // 입력 시작 (입력할 때마다 호출)
+    startTyping() {
+        const now = Date.now();
+
+        if (!this.isTyping || now - this.lastSent >= this.resendMs) {
+            this.isTyping = true;
+            this.lastSent = now;
+            this.sendTypingStatus(true);
+        }
+
+        // 타이머 리셋
+        this.resetIdleTimer();
+    }
+
+    // 입력 멈춤
+    stopTyping() {
+        if (this.isTyping) {
+            this.isTyping = false;
+            this.sendTypingStatus(false);
+            this.clearIdleTimer();
+        }
+    }
+
+    // 서버에 타이핑 상태 전송
+    sendTypingStatus(isTyping) {
+        if (this.ws.readyState !== WebSocket.OPEN) return;
+
+        this.ws.send(JSON.stringify({
+            type: 'typing',
+            is_typing: isTyping
+        }));
+    }
+
+    // 입력이 멈췄는지 보는 타이머 리셋 (입력 중 계속 호출)
+    resetIdleTimer() {
+        this.clearIdleTimer();
+        this.idleTimer = setTimeout(() => {
+            this.stopTyping();
+        }, this.idleMs);
+    }
+
+    clearIdleTimer() {
+        if (this.idleTimer) {
+            clearTimeout(this.idleTimer);
+            this.idleTimer = null;
+        }
+    }
+
+    // 다른 사용자 타이핑 상태 처리
+    handleUserTyping(userId, userName, isTyping) {
+        const prev = this.typingUsers.get(userId);
+        if (prev) {
+            clearTimeout(prev.timeout);
+        }
+
+        if (isTyping) {
+            this.typingUsers.set(userId, {
+                name: userName,
+                // 5초 안에 true가 다시 오지 않으면 자동으로 지운다
+                timeout: setTimeout(() => {
+                    this.typingUsers.delete(userId);
+                    this.updateTypingDisplay();
+                }, 5000)
+            });
+        } else {
+            this.typingUsers.delete(userId);
+        }
+
+        this.updateTypingDisplay();
+    }
+
+    // 타이핑 표시 업데이트
+    updateTypingDisplay() {
+        const indicator = document.getElementById('typing-indicator');
+        if (!indicator) return;
+
+        if (this.typingUsers.size === 0) {
+            indicator.style.display = 'none';
+            return;
+        }
+
+        const names = Array.from(this.typingUsers.values()).map(u => u.name);
+        let text = '';
+
+        if (names.length === 1) {
+            text = `${names[0]}님이 입력 중`;
+        } else if (names.length === 2) {
+            text = `${names[0]}님, ${names[1]}님이 입력 중`;
+        } else {
+            text = `${names[0]}님 외 ${names.length - 1}명이 입력 중`;
+        }
+
+        // 움직이는 점은 .typing-dots가 맡으므로 글자는 「입력 중」으로 끝낸다. 이름은 사용자가 정한 값이므로 textContent로 넣는다
+        indicator.querySelector('.typing-text').textContent = text;
+        indicator.style.display = 'block';
+    }
+}
+
+class TypingChatClient extends ChatClient {
+    connect() {
+        super.connect();
+        // this.ws는 부모의 connect()가 만든다. 그 뒤에 인디케이터를 만든다
+        this.typingIndicator = new TypingIndicator(this.ws);
+    }
+
+    bindInput() {
+        super.bindInput();
+        const input = document.getElementById('message-input');
+
+        // 키 입력 시 타이핑 알림
+        input.addEventListener('input', () => {
+            this.typingIndicator.startTyping();
+        });
+
+        // 포커스 해제 시 타이핑 중지
+        input.addEventListener('blur', () => {
+            this.typingIndicator.stopTyping();
+        });
+    }
+
+    // 메시지를 보내면 타이핑 중지
+    sendMessage(content) {
+        const sent = super.sendMessage(content);
+        if (sent) this.typingIndicator.stopTyping();
+        return sent;
+    }
+
+    handleMessage(data) {
+        if (data.type === 'user_typing') {
+            this.typingIndicator.handleUserTyping(data.user_id, data.user_name, data.is_typing);
+            return;
+        }
+        if (data.type === 'user_left') {
+            // 나간 사용자의 입력 표시는 바로 지운다
+            this.typingIndicator.handleUserTyping(data.user_id, data.user_name, false);
+        }
+        super.handleMessage(data);
+    }
+}
+
+// 채팅 화면(#chat-app)이 있는 페이지에서만 연결한다
+document.addEventListener('DOMContentLoaded', () => {
+    const app = document.getElementById('chat-app');
+    if (!app) return;
+
+    const client = new TypingChatClient(
+        Number(app.dataset.roomId),
+        Number(app.dataset.userId),
+        document.getElementById('messages')
+    );
+    client.connect();
+});
