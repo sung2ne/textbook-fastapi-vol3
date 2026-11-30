@@ -10,6 +10,7 @@ from app.crud import cart as cart_crud, product as product_crud
 from app.models import Cart, User
 from app.models.recommendation import ActionType
 from app.services.recommendation.collector import behavior_collector
+from app.services.recommendation.realtime import realtime_updater
 from app.schemas.cart import AddToCartRequest, UpdateCartItemRequest, MAX_ITEM_QUANTITY
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
 from fastapi.responses import RedirectResponse
@@ -71,6 +72,7 @@ async def add_to_cart(
     item = cart_crud.add_to_cart(session, cart, data.product_id, data.quantity)
     if user:
         behavior_collector.track(user.id, product.id, ActionType.CART, value=data.quantity)
+        await realtime_updater.on_user_action(user.id, product.id, "cart")
 
     # 응답
     response = JSONResponse({

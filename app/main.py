@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Depends
@@ -31,6 +32,8 @@ from app.routers import ws  # WebSocket 라우터
 from app.routers import notification
 from app.routers import notification_pages
 from app.routers import chatbot
+from app.routers import recommendations
+from app.services.recommendation.rebuild import rebuild_loop
 from app.routers import test
 from app.redis import get_redis, close_redis
 from app.services.fcm import init_firebase
@@ -48,11 +51,13 @@ async def lifespan(app: FastAPI):
     client = await get_redis()
     await client.ping()  # 연결은 첫 명령에서 열리므로 ping으로 실제 연결을 확인합니다
     print("✓ Redis 연결됨")
+    rebuild_task = asyncio.create_task(rebuild_loop())
     if init_firebase():
         print("✓ Firebase 초기화됨")
     else:
         print("Firebase 서비스 계정 키가 없어 푸시 알림은 보내지 않습니다")
     yield
+    rebuild_task.cancel()
     await pubsub_manager.close_all()
     await close_redis()
     print("✓ Redis 연결 종료")
@@ -148,6 +153,8 @@ app.include_router(ws.router)
 app.include_router(notification.router)
 app.include_router(notification_pages.router)
 app.include_router(chatbot.router)
+app.include_router(recommendations.router)
+app.include_router(recommendations.api_router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:

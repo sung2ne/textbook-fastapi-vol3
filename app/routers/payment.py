@@ -16,6 +16,7 @@ from app.services.payment_validation import validate_payment, PaymentValidationE
 from app.services.order_notification import order_notification
 from app.models.recommendation import ActionType
 from app.services.recommendation.collector import behavior_collector
+from app.services.recommendation.realtime import realtime_updater
 from app.config import settings
 
 router = APIRouter(prefix="/payment", tags=["payment"])
@@ -106,6 +107,9 @@ async def payment_success(
             order.user_id, item.product_id, ActionType.PURCHASE,
             value=item.quantity, dedup=False
         )
+    await realtime_updater.on_purchase(
+        order.user_id, [item.product_id for item in order.items]
+    )
 
     return templates.TemplateResponse(
         request,
