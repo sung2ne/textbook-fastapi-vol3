@@ -6,6 +6,7 @@ from app.config import settings
 from datetime import datetime
 from markupsafe import Markup, escape
 from fastapi import Request
+from app.services.content_generation.seo_meta import product_json_ld, published_seo
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "templates"
@@ -14,6 +15,8 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 # 요청과 상관없는 값은 모든 템플릿에서 쓸 수 있게 전역으로 등록
 templates.env.globals["site_name"] = settings.SITE_NAME
+templates.env.globals["product_json_ld"] = product_json_ld
+templates.env.globals["published_seo"] = published_seo
 
 def format_price(value: int) -> str:
     """가격 포맷 (1000 -> 1,000원)"""

@@ -17,6 +17,10 @@ from app.services.content_generation.marketing import (
     ABTestCopyGenerator, MarketingChannel, MarketingCopyGenerator,
     MultiChannelGenerator, SeasonalCopyGenerator
 )
+from app.services.content_generation.seo import (
+    CategorySEOGenerator, KeywordResearcher, SEOAnalyzer, SEOContentGenerator
+)
+from app.services.content_generation.seo_meta import json_ld_for
 
 logger = logging.getLogger(__name__)
 
@@ -160,3 +164,57 @@ async def generate_seasonal_copy(
     )
 
     return {"content_id": content_id, "product_id": product_id, **copy.to_dict()}
+
+
+@router.post("/products/{product_id}/seo")
+async def generate_seo(
+    product_id: int,
+    regenerate: bool = False,
+    admin: User = Depends(get_api_admin)
+):
+    """SEO 콘텐츠 생성"""
+    content_id, result = await run_ai(
+        SEOContentGenerator().generate(product_id, admin.id, regenerate)
+    )
+
+    return {
+        "content_id": content_id,
+        "product_id": product_id,
+        **asdict(result),
+        "structured_data": json_ld_for(product_id)  # 저장하지 않고 지금 상품 정보로 계산
+    }
+
+
+@router.post("/products/{product_id}/seo/keywords")
+async def research_keywords(product_id: int, admin: User = Depends(get_api_admin)):
+    """키워드 후보 제안"""
+    result = await run_ai(KeywordResearcher().research(product_id, admin.id))
+
+    return {"product_id": product_id, "keywords": result}
+
+
+@router.get("/products/{product_id}/seo/score")
+async def get_seo_score(product_id: int):
+    """SEO 점검 (AI를 부르지 않음)"""
+    try:
+        score = SEOAnalyzer().analyze(product_id)
+    except ProductNotFound:
+        raise HTTPException(status_code=404, detail="상품을 찾을 수 없습니다")
+
+    return {
+        "product_id": product_id,
+        "overall_score": score.overall,
+        "title_score": score.title_score,
+        "description_score": score.description_score,
+        "keyword_score": score.keyword_score,
+        "issues": score.issues,
+        "recommendations": score.recommendations
+    }
+
+
+@router.post("/categories/{category_id}/seo")
+async def generate_category_seo(category_id: int, admin: User = Depends(get_api_admin)):
+    """카테고리 SEO 생성"""
+    result = await run_ai(CategorySEOGenerator().generate(category_id, admin.id))
+
+    return {"category_id": category_id, **asdict(result)}

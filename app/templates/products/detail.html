@@ -2,6 +2,15 @@
 
 {% block title %}{{ product.name }}{% endblock %}
 
+{% block head %}
+{% set seo = published_seo(product.id) %}
+{% if seo %}
+<meta name="description" content="{{ seo.meta_description }}">
+<meta property="og:title" content="{{ seo.meta_title }}">
+{% endif %}
+<script type="application/ld+json">{{ product_json_ld(product) | tojson }}</script>
+{% endblock %}
+
 {% block content %}
 <div class="container py-4">
     <!-- 브레드크럼 -->
