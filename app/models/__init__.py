@@ -10,6 +10,7 @@ from app.models.payment import Payment, PaymentMethod, PaymentStatus
 from app.models.chat import ChatRoom, ChatRoomStatus, Message, MessageType
 from app.models.notification import Notification, NotificationSetting, NotificationType
 from app.models.notification import UserDevice
+from app.models.chat_log import ChatLog
 
 __all__ = [
     "Category", "CategoryCreate", "CategoryUpdate",
@@ -22,4 +23,5 @@ __all__ = [
     "ChatRoom", "ChatRoomStatus", "Message", "MessageType",
     "Notification", "NotificationSetting", "NotificationType",
     "UserDevice",
+    "ChatLog",
 ]

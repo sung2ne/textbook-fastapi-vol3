@@ -8,6 +8,7 @@ from app.services.chatbot.context import (
 from app.services.chatbot.intent import Intent, IntentClassifier
 from app.services.chatbot.response import ResponseGenerator
 from app.services.chatbot.tools import ToolExecutor
+from app.services.chatbot.logger import chat_logger
 
 # 도구를 실행하는 동안 화면에 보여 줄 안내를 보내는 함수
 StatusCallback = Callable[[str], Awaitable[None]]
@@ -175,6 +176,15 @@ class ChatBotService:
             content=reply
         )
         # (Ch 06) 대화 로그를 남기는 자리
+        await chat_logger.log(
+            user_id=user_id,
+            session_id=session_id or "",
+            user_message=message,
+            bot_response=reply,
+            intent_type=prepared.intent.type.value if prepared.intent else None,
+            tool_used=prepared.tool_name,
+            response_time_ms=int((time.monotonic() - prepared.started_at) * 1000)
+        )
 
 
 # 전역 인스턴스
