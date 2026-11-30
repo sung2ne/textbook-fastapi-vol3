@@ -34,6 +34,30 @@
     </div>
     {% endif %}
 
+    <!-- 개인화 추천 -->
+    <section class="rec-section mb-5">
+        <h2 class="mb-4">
+            {% if current_user %}{{ current_user.name }}님을 위한 추천{% else %}인기 상품{% endif %}
+        </h2>
+
+        <div
+            hx-get="/recommendations/home?limit=8"
+            hx-trigger="load"
+            hx-swap="innerHTML"
+            class="rec-grid rec-slot"
+        >
+            <!-- 로딩 스켈레톤 -->
+            <div class="skeleton-grid">
+                {% for _ in range(4) %}
+                <div class="skeleton-card">
+                    <div class="skeleton-image"></div>
+                    <div class="skeleton-text"></div>
+                    <div class="skeleton-text short"></div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
     <!-- 카테고리 -->
     {% if categories %}
     <h2 class="mb-4">카테고리</h2>

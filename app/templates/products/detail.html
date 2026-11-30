@@ -89,6 +89,31 @@
         </div>
     </div>
 
+    <!-- 함께 구매한 상품 -->
+    <section class="rec-section mt-5">
+        <h3 class="mb-3">함께 많이 구매한 상품</h3>
+        <div
+            hx-get="/recommendations/product/{{ product.id }}/bought-together"
+            hx-trigger="load"
+            hx-swap="innerHTML"
+            class="horizontal-scroll rec-slot"
+        >
+            <div class="spinner-border spinner-border-sm"></div>
+        </div>
+    </section>
+
+    <!-- 비슷한 상품 -->
+    <section class="rec-section mt-3">
+        <h3 class="mb-3">비슷한 상품</h3>
+        <div
+            hx-get="/recommendations/product/{{ product.id }}/similar"
+            hx-trigger="load"
+            hx-swap="innerHTML"
+            class="horizontal-scroll rec-slot"
+        >
+            <div class="spinner-border spinner-border-sm"></div>
+        </div>
+    </section>
     <!-- 관련 상품 -->
     {% if related_products %}
     <hr class="my-5">

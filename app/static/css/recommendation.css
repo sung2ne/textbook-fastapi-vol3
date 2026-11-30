@@ -1,0 +1,59 @@
+[x-cloak] { display: none !important; }
+
+/* 추천 목록: 목록이 비면(결과 없음) 제목까지 함께 숨깁니다 */
+.rec-section:has(> .rec-slot:empty) { display: none; }
+
+.rec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 20px;
+}
+
+.rec-card img {
+    height: 150px;
+    object-fit: cover;
+}
+
+.horizontal-scroll {
+    display: flex;
+    overflow-x: auto;
+    gap: 16px;
+    padding: 16px 0;
+    scroll-snap-type: x mandatory;
+}
+
+.horizontal-scroll .rec-card {
+    flex: 0 0 180px;
+    scroll-snap-align: start;
+}
+
+/* 로딩 스켈레톤 */
+.skeleton-grid { display: contents; }
+
+.skeleton-card {
+    background: #f5f5f5;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.skeleton-image {
+    height: 150px;
+    background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px;
+}
+
+.skeleton-text {
+    height: 16px;
+    margin-top: 12px;
+    background: #e0e0e0;
+    border-radius: 4px;
+}
+
+.skeleton-text.short { width: 60%; }
+
+@keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}

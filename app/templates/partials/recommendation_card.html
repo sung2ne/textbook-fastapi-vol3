@@ -1,0 +1,67 @@
+{% for product in recommendations %}
+<div class="card rec-card" x-data="{ showReason: false }">
+    <a href="/products/{{ product.slug }}">
+        <img
+            src="{{ product.image }}"
+            class="card-img-top"
+            alt="{{ product.name }}"
+            loading="lazy"
+        />
+    </a>
+
+    <div class="card-body">
+        <h6 class="card-title">
+            <a href="/products/{{ product.slug }}" class="text-decoration-none text-dark">{{ product.name }}</a>
+        </h6>
+        <p class="card-text text-primary fw-bold mb-2">{{ product.price|format_price }}</p>
+
+        <!-- 추천 이유 -->
+        <button
+            type="button"
+            class="btn btn-sm btn-link p-0"
+            @click="showReason = !showReason"
+        >
+            <span x-show="!showReason">왜 추천?</span>
+            <span x-show="showReason" x-cloak>닫기</span>
+        </button>
+
+        <p
+            class="small text-muted mt-1 mb-0"
+            x-show="showReason"
+            x-cloak
+            x-transition
+        >
+            {{ product.reason }}
+        </p>
+    </div>
+
+    <!-- 빠른 장바구니 추가: 2권 cart.js의 addToCart()를 그대로 씁니다 -->
+    <div class="card-footer bg-white border-0 pt-0">
+        <button
+            type="button"
+            class="btn btn-outline-primary btn-sm w-100"
+            onclick="addToCart({{ product.id }})"
+        >
+            장바구니 담기
+        </button>
+
+        {% if current_user %}
+        <div class="text-center mt-2" x-data="{ feedback: null }">
+            <span x-show="feedback === null">
+                <button
+                    type="button"
+                    class="btn btn-sm btn-light"
+                    @click="feedback = 'like'; sendFeedback({{ product.id }}, 'like')"
+                >좋아요</button>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-light"
+                    @click="feedback = 'dislike'; sendFeedback({{ product.id }}, 'dislike')"
+                >관심없음</button>
+            </span>
+            <small class="text-muted" x-show="feedback !== null" x-cloak>피드백 감사합니다!</small>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
