@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ site_name }}{% endblock %}</title>
+
+    {# 공통 CSS #}
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+
+    {# 페이지별 CSS #}
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {# 네비게이션 #}
+    {% include "components/navbar.html" %}
+
+    {# 플래시 메시지 #}
+    {% include "components/flash.html" %}
+
+    {# 메인 콘텐츠 #}
+    <main class="container my-4">
+        {% block content %}{% endblock %}
+    </main>
+
+    {# 푸터 #}
+    {% include "components/footer.html" %}
+
+    {# 공통 JS #}
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', path='js/cart.js') }}"></script>
+
+    {# 페이지별 JS #}
+    {% block scripts %}{% endblock %}
+</body>
+</html>

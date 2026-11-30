@@ -1,0 +1,115 @@
+{% extends "admin/base.html" %}
+
+{% block title %}주문 상세{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-0">주문 상세</h1>
+    <a href="/admin/orders" class="btn btn-outline-secondary">목록으로</a>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <!-- 주문 정보 -->
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between">
+                <span>주문번호: <strong>{{ order.order_number }}</strong></span>
+                <span class="badge {{ order.status|status_badge }} fs-6">{{ order.status|status_text }}</span>
+            </div>
+            <div class="card-body">
+                <p>주문일시: {{ order.created_at|format_datetime }}</p>
+                {% if order.paid_at %}
+                <p>결제일시: {{ order.paid_at|format_datetime }}</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 상품 목록 -->
+        <div class="card mb-4">
+            <div class="card-header">주문 상품</div>
+            <table class="table mb-0">
+                <thead>
+                    <tr>
+                        <th>상품명</th>
+                        <th>단가</th>
+                        <th>수량</th>
+                        <th>소계</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in order.items %}
+                    <tr>
+                        <td>{{ item.product_name }}</td>
+                        <td>{{ item.product_price|format_price }}</td>
+                        <td>{{ item.quantity }}</td>
+                        <td>{{ item.subtotal|format_price }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="3" class="text-end">상품 금액</td>
+                        <td>{{ order.total_price|format_price }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="text-end">배송비</td>
+                        <td>{{ order.shipping_fee|format_price }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="text-end"><strong>총 결제 금액</strong></td>
+                        <td><strong>{{ order.final_price|format_price }}</strong></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <!-- 배송 정보 -->
+        <div class="card">
+            <div class="card-header">배송 정보</div>
+            <div class="card-body">
+                <p><strong>{{ order.recipient }}</strong> / {{ order.phone }}</p>
+                <p>({{ order.zipcode }}) {{ order.address1 }} {{ order.address2 or '' }}</p>
+                {% if order.memo %}
+                <p class="text-muted">메모: {{ order.memo }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <!-- 상태 변경 -->
+        <div class="card">
+            <div class="card-header">상태 변경</div>
+            <div class="card-body">
+                {% if next_statuses %}
+                <form method="post" action="/admin/orders/{{ order.id }}/status">
+                    <select name="status" class="form-select mb-3">
+                        {% for s in next_statuses %}
+                        <option value="{{ s.value }}">{{ s|status_text }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-primary w-100">상태 변경</button>
+                </form>
+                {% else %}
+                <p class="text-muted mb-0">더 변경할 수 있는 상태가 없습니다.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if order.status.value in ('pending', 'paid', 'preparing') %}
+        <!-- 주문 취소 -->
+        <div class="card mt-4">
+            <div class="card-header">주문 취소</div>
+            <div class="card-body">
+                <form method="post" action="/admin/orders/{{ order.id }}/cancel">
+                    <input type="text" name="cancel_reason" class="form-control mb-3"
+                           placeholder="취소 사유" required>
+                    <button type="submit" class="btn btn-outline-danger w-100">주문 취소</button>
+                </form>
+                <p class="small text-muted mt-2 mb-0">결제가 완료된 주문은 결제를 함께 취소하고 재고를 되돌립니다.</p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

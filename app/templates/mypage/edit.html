@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}회원 정보 수정{% endblock %}
+
+{% block content %}
+<div class="container py-4" style="max-width: 600px;">
+    <h1 class="mb-4">회원 정보 수정</h1>
+
+    <form method="post">
+        <div class="mb-3">
+            <label for="email" class="form-label">이메일</label>
+            <input type="email" class="form-control" id="email" value="{{ user.email }}" disabled>
+        </div>
+
+        <div class="mb-3">
+            <label for="name" class="form-label">이름</label>
+            <input type="text" class="form-control {% if errors.name %}is-invalid{% endif %}"
+                   id="name" name="name" value="{{ form.name if form is defined else user.name }}" required>
+            {% if errors.name %}<div class="invalid-feedback">{{ errors.name }}</div>{% endif %}
+        </div>
+
+        <div class="mb-3">
+            <label for="phone" class="form-label">연락처 (선택)</label>
+            <input type="tel" class="form-control {% if errors.phone %}is-invalid{% endif %}"
+                   id="phone" name="phone" value="{{ form.phone if form is defined else (user.phone or '') }}"
+                   placeholder="010-0000-0000">
+            {% if errors.phone %}<div class="invalid-feedback">{{ errors.phone }}</div>{% endif %}
+        </div>
+
+        <button type="submit" class="btn btn-primary">저장</button>
+        <a href="/mypage" class="btn btn-secondary">취소</a>
+    </form>
+</div>
+{% endblock %}

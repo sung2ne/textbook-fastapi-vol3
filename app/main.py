@@ -1,0 +1,122 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from sqlmodel import Session
+from starlette.middleware.sessions import SessionMiddleware
+
+from app.config import settings
+from app.database import get_session
+from app.dependencies import get_templates
+from app.crud import product as product_crud, category as category_crud
+from app.routers import products
+from app.routers.admin import categories as admin_categories
+from app.routers.admin import products as admin_products
+from app.routers import auth
+from app.routers import mypage
+from app.routers import cart
+from app.routers.cart import page_router as cart_page_router
+from app.routers import checkout
+from app.routers import orders
+from app.routers import payment
+from app.routers.admin import orders as admin_orders
+from app.routers import webhook
+from app.routers.admin import auth as admin_auth
+from app.routers.admin import dashboard as admin_dashboard
+from app.routers.admin import users as admin_users
+
+# 경로 설정
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """앱 시작/종료 시 실행"""
+    print(f"🚀 {settings.SITE_NAME} 시작")
+    yield
+    print(f"👋 {settings.SITE_NAME} 종료")
+
+app = FastAPI(
+    title=settings.SITE_NAME,
+    description="FastAPI로 만든 쇼핑몰",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# CORS 설정
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 플래시 메시지용 세션
+app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
+
+# 정적 파일
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# 업로드 폴더가 없으면 StaticFiles가 시작할 때 오류를 내므로 먼저 만들어 둡니다
+Path(settings.UPLOAD_DIR).mkdir(exist_ok=True)
+
+# 업로드 폴더 서빙
+app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
+
+app.include_router(products.router)
+app.include_router(admin_categories.router)
+app.include_router(admin_products.router)
+
+@app.get("/")
+async def home(
+    request: Request,
+    session: Session = Depends(get_session),
+    templates = Depends(get_templates)
+):
+    """홈 페이지"""
+    featured_products = product_crud.get_products(
+        session,
+        featured_only=True,
+        limit=4
+    )
+    categories = category_crud.get_categories(session)
+
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {
+            "featured_products": featured_products,
+            "categories": categories
+        }
+    )
+
+@app.get("/health")
+async def health():
+    """헬스 체크"""
+    return {"status": "ok"}
+
+app.include_router(auth.router)
+
+app.include_router(mypage.router)
+
+app.include_router(cart.router)
+
+app.include_router(cart_page_router)
+
+app.include_router(checkout.router)
+
+app.include_router(orders.router)
+
+app.include_router(payment.router)
+
+app.include_router(admin_orders.router)
+app.include_router(webhook.router)
+
+app.include_router(admin_auth.router)
+
+app.include_router(admin_dashboard.router)
+
+app.include_router(admin_users.router)

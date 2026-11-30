@@ -1,0 +1,106 @@
+{% extends "admin/base.html" %}
+
+{% block title %}{% if product %}상품 수정{% else %}상품 등록{% endif %}{% endblock %}
+
+{% block content %}
+<h1>{% if product %}상품 수정{% else %}상품 등록{% endif %}</h1>
+
+<form method="post" class="mt-4" style="max-width: 600px;">
+    <div class="mb-3">
+        <label for="name" class="form-label">상품명</label>
+        <input type="text" class="form-control {% if errors.name %}is-invalid{% endif %}"
+               id="name" name="name" value="{{ form.name or '' }}" required>
+        {% if errors.name %}<div class="invalid-feedback">{{ errors.name }}</div>{% endif %}
+    </div>
+
+    <div class="mb-3">
+        <label for="slug" class="form-label">슬러그 (URL용)</label>
+        <input type="text" class="form-control {% if errors.slug %}is-invalid{% endif %}"
+               id="slug" name="slug" value="{{ form.slug or '' }}" required>
+        {% if errors.slug %}<div class="invalid-feedback">{{ errors.slug }}</div>{% endif %}
+        <div class="form-text">예: tshirt-basic</div>
+    </div>
+
+    <div class="mb-3">
+        <label for="category_id" class="form-label">카테고리</label>
+        <select class="form-select" id="category_id" name="category_id" required>
+            <option value="">선택하세요</option>
+            {% for category in categories %}
+            <option value="{{ category.id }}" {% if form.category_id == category.id %}selected{% endif %}>
+                {{ category.name }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4 mb-3">
+            <label for="price" class="form-label">판매가</label>
+            <input type="number" min="0" class="form-control {% if errors.price %}is-invalid{% endif %}"
+                   id="price" name="price" value="{{ form.price if form.price is defined else '' }}" required>
+            {% if errors.price %}<div class="invalid-feedback">{{ errors.price }}</div>{% endif %}
+        </div>
+        <div class="col-md-4 mb-3">
+            <label for="original_price" class="form-label">원래 가격 (선택)</label>
+            <input type="number" min="0" class="form-control {% if errors.original_price %}is-invalid{% endif %}"
+                   id="original_price" name="original_price" value="{{ form.original_price if form.original_price is not none else '' }}">
+            {% if errors.original_price %}<div class="invalid-feedback">{{ errors.original_price }}</div>{% endif %}
+        </div>
+        <div class="col-md-4 mb-3">
+            <label for="stock" class="form-label">재고</label>
+            <input type="number" min="0" class="form-control {% if errors.stock %}is-invalid{% endif %}"
+                   id="stock" name="stock" value="{{ form.stock if form.stock is defined else 0 }}">
+            {% if errors.stock %}<div class="invalid-feedback">{{ errors.stock }}</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label for="description" class="form-label">설명</label>
+        <textarea class="form-control" id="description" name="description" rows="4">{{ form.description or '' }}</textarea>
+    </div>
+
+    <div class="mb-3 form-check">
+        <input type="checkbox" class="form-check-input" id="is_active" name="is_active" value="true"
+               {% if form.is_active is not defined or form.is_active %}checked{% endif %}>
+        <label class="form-check-label" for="is_active">판매중</label>
+    </div>
+
+    <div class="mb-3 form-check">
+        <input type="checkbox" class="form-check-input" id="is_featured" name="is_featured" value="true"
+               {% if form.is_featured %}checked{% endif %}>
+        <label class="form-check-label" for="is_featured">추천 상품</label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">저장</button>
+    <a href="/admin/products" class="btn btn-secondary">취소</a>
+</form>
+
+{% if product %}
+<h3 class="mt-4">상품 이미지</h3>
+
+<div class="row mb-3">
+    {% for image in product.images %}
+    <div class="col-md-3 mb-3">
+        <div class="card">
+            <img src="{{ image.url }}" class="card-img-top" alt="">
+            <div class="card-body text-center">
+                <form method="post" action="/admin/products/{{ product.id }}/images/{{ image.id }}/delete">
+                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                            onclick="return confirm('삭제하시겠습니까?')">
+                        삭제
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<form method="post" action="/admin/products/{{ product.id }}/images" enctype="multipart/form-data">
+    <div class="input-group" style="max-width: 400px;">
+        <input type="file" class="form-control" name="image" accept="image/*" required>
+        <button type="submit" class="btn btn-outline-primary">업로드</button>
+    </div>
+</form>
+{% endif %}
+{% endblock %}

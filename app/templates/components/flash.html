@@ -1,0 +1,7 @@
+{% set messages = get_flashed_messages(request) %}
+{% for msg in messages %}
+<div class="alert alert-{{ msg.category }} alert-dismissible fade show" role="alert">
+    {{ msg.message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endfor %}

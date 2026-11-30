@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}장바구니{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <h1 class="mb-4">장바구니</h1>
+
+    {% if cart and cart.items %}
+    <div class="row">
+        <!-- 상품 목록 -->
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>상품 {{ cart.items|length }}개</span>
+                    <form method="post" action="/cart/clear" class="m-0">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                onclick="return confirm('장바구니를 비우시겠습니까?')">
+                            전체 삭제
+                        </button>
+                    </form>
+                </div>
+
+                <ul class="list-group list-group-flush">
+                    {% for item in cart.items %}
+                    <li class="list-group-item">
+                        <div class="row align-items-center">
+                            <!-- 이미지 -->
+                            <div class="col-md-2">
+                                <a href="/products/{{ item.product.slug }}">
+                                    <img src="{{ item.product.main_image }}" class="img-fluid rounded"
+                                         alt="{{ item.product.name }}" style="max-height: 80px;">
+                                </a>
+                            </div>
+
+                            <!-- 상품 정보 -->
+                            <div class="col-md-4">
+                                <h6 class="mb-1">
+                                    <a href="/products/{{ item.product.slug }}" class="text-decoration-none text-dark">
+                                        {{ item.product.name }}
+                                    </a>
+                                </h6>
+                                <small class="text-muted">{{ item.product.price|format_price }}</small>
+                            </div>
+
+                            <!-- 수량 -->
+                            <div class="col-md-3">
+                                <form method="post" action="/cart/update/{{ item.id }}" class="d-flex align-items-center">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            onclick="changeQuantity(this, -1)">-</button>
+                                    <input type="number" name="quantity" value="{{ item.quantity }}"
+                                           class="form-control form-control-sm mx-2 text-center" style="width: 60px;"
+                                           min="1" max="{{ [item.product.stock, max_quantity]|min }}"
+                                           onchange="this.form.submit()">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                            onclick="changeQuantity(this, 1)">+</button>
+                                </form>
+                            </div>
+
+                            <!-- 소계 -->
+                            <div class="col-md-2 text-end">
+                                <strong>{{ item.subtotal|format_price }}</strong>
+                            </div>
+
+                            <!-- 삭제 -->
+                            <div class="col-md-1 text-end">
+                                <form method="post" action="/cart/remove/{{ item.id }}" class="m-0">
+                                    <button type="submit" class="btn btn-sm btn-link text-danger p-0"
+                                            title="삭제">×</button>
+                                </form>
+                            </div>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+        <!-- 주문 요약 -->
+        <div class="col-lg-4">
+            <div class="card sticky-top" style="top: 20px;">
+                <div class="card-header">
+                    <h5 class="mb-0">주문 요약</h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>상품 금액</span>
+                        <span>{{ cart.total_price|format_price }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>배송비</span>
+                        <span>{% if shipping_fee == 0 %}무료{% else %}{{ shipping_fee|format_price }}{% endif %}</span>
+                    </div>
+                    <hr>
+                    <div class="d-flex justify-content-between mb-3">
+                        <strong>총 결제 금액</strong>
+                        <strong class="text-primary fs-5">
+                            {{ (cart.total_price + shipping_fee)|format_price }}
+                        </strong>
+                    </div>
+
+                    {% if free_shipping_remaining > 0 %}
+                    <div class="alert alert-info small mb-3">
+                        {{ free_shipping_remaining|format_price }} 더 담으면 무료배송!
+                    </div>
+                    {% endif %}
+
+                    <a href="/checkout" class="btn btn-primary w-100 btn-lg">
+                        주문하기
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+    <!-- 빈 장바구니 -->
+    <div class="text-center py-5">
+        <div class="mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor"
+                 class="bi bi-cart text-muted" viewBox="0 0 16 16">
+                <path d="M0 1.5A.5.5 0 0 1 .5 1H2a.5.5 0 0 1 .485.379L2.89 3H14.5a.5.5 0 0 1 .491.592l-1.5 8A.5.5 0 0 1 13 12H4a.5.5 0 0 1-.491-.408L2.01 3.607 1.61 2H.5a.5.5 0 0 1-.5-.5zM3.102 4l1.313 7h8.17l1.313-7H3.102zM5 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-7 1a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/>
+            </svg>
+        </div>
+        <h4>장바구니가 비어있습니다</h4>
+        <p class="text-muted">마음에 드는 상품을 담아보세요!</p>
+        <a href="/products" class="btn btn-primary">쇼핑 계속하기</a>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function changeQuantity(button, delta) {
+    const form = button.closest('form');
+    const input = form.querySelector('input[name="quantity"]');
+    const newValue = parseInt(input.value) + delta;
+    const max = parseInt(input.max);
+
+    if (newValue >= 1 && newValue <= max) {
+        input.value = newValue;
+        form.submit();
+    }
+}
+</script>
+{% endblock %}

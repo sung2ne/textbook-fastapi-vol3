@@ -1,0 +1,48 @@
+<!-- 배송지 선택 모달 -->
+<div class="modal fade" id="addressModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">배송지 선택</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                {% for address in addresses %}
+                <div class="card mb-2 address-card" style="cursor: pointer;"
+                     data-recipient="{{ address.recipient }}"
+                     data-phone="{{ address.phone }}"
+                     data-zipcode="{{ address.zipcode }}"
+                     data-address1="{{ address.address1 }}"
+                     data-address2="{{ address.address2 or '' }}"
+                     onclick="selectAddress(this.dataset)">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <strong>{{ address.name }}</strong>
+                            {% if address.is_default %}
+                            <span class="badge bg-primary">기본</span>
+                            {% endif %}
+                        </div>
+                        <p class="mb-1">{{ address.recipient }} / {{ address.phone }}</p>
+                        <p class="mb-0 text-muted small">
+                            ({{ address.zipcode }}) {{ address.address1 }} {{ address.address2 or '' }}
+                        </p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function selectAddress(address) {
+    document.getElementById('recipient').value = address.recipient;
+    document.getElementById('phone').value = address.phone;
+    document.getElementById('zipcode').value = address.zipcode;
+    document.getElementById('address1').value = address.address1;
+    document.getElementById('address2').value = address.address2 || '';
+
+    // 모달 닫기
+    bootstrap.Modal.getInstance(document.getElementById('addressModal')).hide();
+}
+</script>

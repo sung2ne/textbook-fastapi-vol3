@@ -1,0 +1,25 @@
+{% macro product_card(product) %}
+<div class="card h-100">
+    {% if product.image %}
+    <img src="{{ product.image }}" class="card-img-top" alt="{{ product.name }}">
+    {% else %}
+    <div class="bg-light text-center text-muted py-5">이미지 없음</div>
+    {% endif %}
+    <div class="card-body">
+        <h5 class="card-title">{{ product.name }}</h5>
+        <p class="card-text text-primary fw-bold">
+            {{ product.price | format_price }}
+        </p>
+        {% if product.stock == 0 %}
+        <span class="badge bg-danger">품절</span>
+        {% elif product.stock < 10 %}
+        <span class="badge bg-warning">재고 {{ product.stock }}개</span>
+        {% endif %}
+    </div>
+    <div class="card-footer">
+        <a href="/products/{{ product.id }}" class="btn btn-outline-primary btn-sm">
+            상세보기
+        </a>
+    </div>
+</div>
+{% endmacro %}

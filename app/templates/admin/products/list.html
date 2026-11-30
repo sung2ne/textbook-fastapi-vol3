@@ -1,0 +1,81 @@
+{% extends "admin/base.html" %}
+
+{% block title %}상품 관리{% endblock %}
+
+{% block content %}
+{% include "components/flash.html" %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>상품 관리</h1>
+    <a href="/admin/products/new" class="btn btn-primary">상품 추가</a>
+</div>
+
+<ul class="nav nav-pills mb-3">
+    <li class="nav-item">
+        <a class="nav-link {% if not selected_category %}active{% endif %}" href="/admin/products">전체</a>
+    </li>
+    {% for category in categories %}
+    <li class="nav-item">
+        <a class="nav-link {% if selected_category == category.id %}active{% endif %}"
+           href="/admin/products?category_id={{ category.id }}">{{ category.name }}</a>
+    </li>
+    {% endfor %}
+</ul>
+
+<table class="table align-middle">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>이미지</th>
+            <th>상품명</th>
+            <th>카테고리</th>
+            <th>가격</th>
+            <th>재고</th>
+            <th>상태</th>
+            <th>관리</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for product in products %}
+        <tr>
+            <td>{{ product.id }}</td>
+            <td><img src="{{ product.main_image }}" alt="" style="width: 60px; height: 60px; object-fit: cover;"></td>
+            <td>{{ product.name }}</td>
+            <td>{{ product.category.name if product.category else '-' }}</td>
+            <td>{{ product.price|format_price }}</td>
+            <td>{{ product.stock }}</td>
+            <td>
+                {% if product.is_active %}
+                <span class="badge bg-success">판매중</span>
+                {% else %}
+                <span class="badge bg-secondary">판매중지</span>
+                {% endif %}
+            </td>
+            <td>
+                <a href="/admin/products/{{ product.id }}/edit" class="btn btn-sm btn-outline-primary">수정</a>
+                <form method="post" action="/admin/products/{{ product.id }}/delete" style="display:inline">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('삭제하시겠습니까?')">삭제</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="8" class="text-center">등록된 상품이 없습니다.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% set total_pages = (total + per_page - 1) // per_page %}
+{% if total_pages > 1 %}
+<nav>
+    <ul class="pagination">
+        {% for p in range(1, total_pages + 1) %}
+        <li class="page-item {% if p == page %}active{% endif %}">
+            <a class="page-link" href="?page={{ p }}{% if selected_category %}&category_id={{ selected_category }}{% endif %}">{{ p }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "admin/base.html" %}
+
+{% block title %}회원 관리{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-4">회원 관리</h1>
+
+<!-- 검색 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3">
+            <div class="col-md-6">
+                <input type="text" name="search" class="form-control"
+                       placeholder="이메일 또는 이름으로 검색"
+                       value="{{ search or '' }}">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">검색</button>
+                {% if search %}
+                <a href="/admin/users" class="btn btn-outline-secondary">초기화</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 회원 목록 -->
+<div class="card">
+    <table class="table table-hover mb-0">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>이메일</th>
+                <th>이름</th>
+                <th>역할</th>
+                <th>상태</th>
+                <th>가입일</th>
+                <th>마지막 로그인</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for user in users %}
+            <tr onclick="location.href='/admin/users/{{ user.id }}'" style="cursor:pointer">
+                <td>{{ user.id }}</td>
+                <td>{{ user.email }}</td>
+                <td>{{ user.name }}</td>
+                <td>
+                    {% if user.role.value == 'admin' %}
+                    <span class="badge bg-danger">관리자</span>
+                    {% else %}
+                    <span class="badge bg-secondary">일반</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if user.is_active %}
+                    <span class="badge bg-success">활성</span>
+                    {% else %}
+                    <span class="badge bg-warning text-dark">비활성</span>
+                    {% endif %}
+                </td>
+                <td>{{ user.created_at|format_datetime }}</td>
+                <td>{{ user.last_login_at|format_datetime if user.last_login_at else '-' }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7" class="text-center text-muted py-4">회원이 없습니다</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- 페이지네이션 -->
+{% if total > per_page %}
+<nav class="mt-4">
+    <ul class="pagination justify-content-center">
+        {% for p in range(1, ((total + per_page - 1) // per_page) + 1) %}
+        <li class="page-item {% if p == page %}active{% endif %}">
+            <a class="page-link" href="?page={{ p }}{% if search %}&search={{ search|urlencode }}{% endif %}">{{ p }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}
