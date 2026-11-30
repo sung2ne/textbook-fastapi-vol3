@@ -6,6 +6,8 @@ from app.database import engine
 from app.models import Review, ReviewAnalysis, SentimentType
 from app.services.review_analysis.sentiment import SentimentAnalyzer
 from app.services.review_analysis.keywords import KeywordExtractor
+from app.services.review_analysis.summarizer import RepresentativeReviewSelector
+from app.services.review_analysis.summary_service import product_summary_service
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +58,15 @@ review_analysis_service = ReviewAnalysisService()
 async def analyze_in_background(review_id: int):
     """응답을 보낸 뒤 실행되는 분석. 실패해도 응답에는 영향이 없고, 로그에는 오류의 종류만 남깁니다."""
     try:
-        await review_analysis_service.analyze_review(review_id)
+        analysis = await review_analysis_service.analyze_review(review_id)
+        if analysis is None:
+            return
+
+        with Session(engine) as session:
+            product_id = session.get(Review, review_id).product_id
+
+        await product_summary_service.update_stats(product_id)
+        await product_summary_service.refresh_summary(product_id)
+        await RepresentativeReviewSelector().refresh(product_id)
     except Exception as e:
         logger.error("리뷰 분석 실패(review_id=%s): %s", review_id, type(e).__name__)

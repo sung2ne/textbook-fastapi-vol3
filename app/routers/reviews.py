@@ -13,6 +13,9 @@ from app.services.ai.guard import AIQuotaExceeded, enforce_user_quota
 from app.services.recommendation.collector import behavior_collector
 from app.services.review_analysis.service import analyze_in_background
 from app.services.review_analysis.keywords import KeywordCloudGenerator, ProductKeywordAggregator
+from fastapi import Query
+from app.services.review_analysis.summarizer import RepresentativeReviewSelector
+from app.services.review_analysis.summary_service import product_summary_service
 
 router = APIRouter(prefix="/api/products/{product_id}", tags=["reviews"])
 
@@ -115,3 +118,43 @@ async def get_keyword_cloud(
     data = await KeywordCloudGenerator().generate(session, product_id)
 
     return {"data": data}
+
+
+@router.get("/review-summary")
+async def get_review_summary(
+    product_id: int,
+    session: Session = Depends(get_session)
+):
+    """리뷰 요약 조회 (저장된 값만. AI 요약은 리뷰 분석 뒤 백그라운드에서 만들어집니다)"""
+    get_active_product(session, product_id)
+    summary = product_summary_service.get_summary(session, product_id)
+
+    if summary is None:
+        return {
+            "summary": "", "pros": [], "cons": [],
+            "total_reviews": 0, "average_rating": 0.0,
+            "positive_count": 0, "negative_count": 0
+        }
+
+    return {
+        "summary": summary.summary,
+        "pros": summary.pros,
+        "cons": summary.cons,
+        "total_reviews": summary.total_reviews,
+        "average_rating": summary.average_rating,
+        "positive_count": summary.positive_count,
+        "negative_count": summary.negative_count
+    }
+
+
+@router.get("/representative-reviews")
+async def get_representative_reviews(
+    product_id: int,
+    count: int = Query(default=3, ge=1, le=5),
+    session: Session = Depends(get_session)
+):
+    """대표 리뷰 조회 (저장된 값만. 로그인하지 않은 방문자도 읽지만 AI를 부르지 않습니다)"""
+    get_active_product(session, product_id)
+    reviews = await RepresentativeReviewSelector().get(product_id, count)
+
+    return {"reviews": reviews}
