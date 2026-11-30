@@ -37,6 +37,7 @@ from app.routers import reviews
 from app.routers import review_admin
 from app.routers import content_admin
 from app.routers import search
+from app.routers import recommendation_stream
 from app.services.recommendation.rebuild import rebuild_loop
 from app.routers import test
 from app.redis import get_redis, close_redis
@@ -165,6 +166,7 @@ app.include_router(review_admin.page_router)
 app.include_router(content_admin.router)
 app.include_router(content_admin.page_router)
 app.include_router(search.router)
+app.include_router(recommendation_stream.router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:

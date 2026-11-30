@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}실시간 추천 - {{ site_name }}{% endblock %}
+
+{% block content %}
+<div x-data="{ updatedAt: '', count: 0 }">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h4 mb-0">
+            {% if current_user %}{{ current_user.name }}님을 위한 실시간 추천{% else %}실시간 인기 상품{% endif %}
+        </h1>
+        <small class="text-muted">
+            마지막 갱신 <span x-text="updatedAt || '대기 중'"></span>
+            (<span x-text="count"></span>회)
+        </small>
+    </div>
+
+    <div
+        hx-ext="sse"
+        sse-connect="/recommendations/stream?limit=8"
+        sse-swap="recommendation"
+        class="rec-grid rec-slot"
+        @htmx:sse-message.camel="updatedAt = new Date().toLocaleTimeString('ko-KR'); count++"
+    >
+        <!-- 첫 이벤트가 오기 전에 보이는 스켈레톤 -->
+        <div class="skeleton-grid">
+            {% for _ in range(4) %}
+            <div class="skeleton-card">
+                <div class="skeleton-image"></div>
+                <div class="skeleton-text"></div>
+                <div class="skeleton-text short"></div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
