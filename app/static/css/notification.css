@@ -1,0 +1,212 @@
+.notification-bell {
+    position: relative;
+}
+
+.bell-button {
+    position: relative;
+    padding: 8px;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.bell-icon {
+    width: 24px;
+    height: 24px;
+    color: #fff;
+}
+
+.notification-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 11px;
+    font-weight: bold;
+    color: white;
+    background: #e53935;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.notification-dropdown {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 360px;
+    max-height: 480px;
+    color: #212529;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    overflow: hidden;
+}
+
+.dropdown-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    border-bottom: 1px solid #eee;
+    font-weight: 600;
+}
+
+.dropdown-header button {
+    background: none;
+    border: none;
+    color: #1976d2;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.notification-list {
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.notification-item {
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 1px solid #f5f5f5;
+    transition: background 0.2s;
+}
+
+.notification-item:hover {
+    background: #f8f9fa;
+}
+
+.notification-item.unread {
+    background: #e3f2fd;
+}
+
+.notification-item.unread:hover {
+    background: #bbdefb;
+}
+
+.notification-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+.icon-order { background: #e3f2fd; }
+.icon-shipping { background: #fff3e0; }
+.icon-delivered { background: #e8f5e9; }
+.icon-coupon { background: #fce4ec; }
+.icon-chat { background: #f3e5f5; }
+.icon-default { background: #f5f5f5; }
+
+.notification-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.notification-title {
+    font-weight: 500;
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.notification-message {
+    font-size: 13px;
+    color: #666;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.notification-time {
+    font-size: 12px;
+    color: #999;
+    margin-top: 4px;
+}
+
+.empty-state {
+    padding: 40px;
+    text-align: center;
+    color: #999;
+}
+
+.dropdown-footer {
+    padding: 12px;
+    text-align: center;
+    border-top: 1px solid #eee;
+}
+
+.dropdown-footer a {
+    color: #1976d2;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+/* 알림 목록 페이지 */
+.notification-card {
+    display: flex;
+    gap: 12px;
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 1px solid #eee;
+}
+
+.notification-card.unread {
+    background: #e3f2fd;
+}
+
+.notification-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.notification-header {
+    display: flex;
+    justify-content: space-between;
+}
+
+.unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e53935;
+    align-self: center;
+}
+
+.filter-tabs {
+    display: flex;
+    gap: 8px;
+    margin: 16px 0;
+}
+
+.filter-tabs .tab {
+    padding: 4px 12px;
+    border-radius: 16px;
+    background: #f5f5f5;
+    color: #333;
+    text-decoration: none;
+}
+
+.filter-tabs .tab.active {
+    background: #1976d2;
+    color: #fff;
+}
+
+.setting-section {
+    margin-bottom: 24px;
+}
+
+.toggle-setting {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+}

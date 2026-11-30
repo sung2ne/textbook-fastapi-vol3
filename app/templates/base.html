@@ -8,6 +8,7 @@
     {# 공통 CSS #}
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/notification.css') }}">
 
     {# 페이지별 CSS #}
     {% block head %}{% endblock %}
@@ -30,6 +31,8 @@
     {# 공통 JS #}
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', path='js/cart.js') }}"></script>
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.17.5/dist/cdn.min.js"></script>
 
     {# 페이지별 JS #}
     {% block scripts %}{% endblock %}

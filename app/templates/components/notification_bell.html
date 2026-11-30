@@ -1,0 +1,197 @@
+<div x-data="notificationBell()" class="notification-bell">
+    <!-- 알림 아이콘 -->
+    <button type="button" @click="toggleDropdown()" class="bell-button">
+        <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+        </svg>
+
+        <!-- 뱃지 -->
+        <span x-show="unreadCount > 0"
+              x-text="unreadCount > 99 ? '99+' : unreadCount"
+              class="notification-badge">
+        </span>
+    </button>
+
+    <!-- 드롭다운 -->
+    <div x-show="isOpen"
+         x-transition
+         @click.outside="isOpen = false"
+         class="notification-dropdown">
+
+        <!-- 헤더 -->
+        <div class="dropdown-header">
+            <span>알림</span>
+            <button type="button" @click="markAllAsRead()" x-show="unreadCount > 0">
+                모두 읽음
+            </button>
+        </div>
+
+        <!-- 알림 목록 -->
+        <div class="notification-list" id="notification-list">
+            <template x-for="notification in notifications" :key="notification.id">
+                <div :class="['notification-item', !notification.is_read && 'unread']"
+                     @click="handleClick(notification)">
+                    <div class="notification-icon" :class="getIconClass(notification.type)">
+                        <span x-text="getIcon(notification.type)"></span>
+                    </div>
+                    <div class="notification-content">
+                        <div class="notification-title" x-text="notification.title"></div>
+                        <div class="notification-message" x-text="notification.message"></div>
+                        <div class="notification-time" x-text="formatTime(notification.created_at)"></div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- 빈 상태 -->
+            <div x-show="notifications.length === 0" class="empty-state">
+                알림이 없습니다
+            </div>
+        </div>
+
+        <!-- 더보기 -->
+        <div class="dropdown-footer">
+            <a href="/notifications">전체 알림 보기</a>
+        </div>
+    </div>
+</div>
+
+<script>
+function notificationBell() {
+    return {
+        isOpen: false,
+        notifications: [],
+        unreadCount: 0,
+        ws: null,
+        reconnectAttempts: 0,
+        maxReconnectAttempts: 5,
+
+        // Alpine.js는 x-data 객체에 init()이 있으면 자동으로 한 번 호출한다.
+        // 요소에 x-init="init()"까지 달면 두 번 실행되어 WebSocket이 둘 열린다.
+        async init() {
+            // 초기 데이터 로드
+            await this.loadNotifications();
+            await this.loadUnreadCount();
+
+            // WebSocket 연결
+            this.connectWebSocket();
+        },
+
+        async loadNotifications() {
+            const response = await fetch('/api/notifications?limit=10');
+            if (!response.ok) return;
+            const data = await response.json();
+            this.notifications = data.notifications;
+        },
+
+        async loadUnreadCount() {
+            const response = await fetch('/api/notifications/unread-count');
+            if (!response.ok) return;
+            const data = await response.json();
+            this.unreadCount = data.unread_count;
+        },
+
+        connectWebSocket() {
+            // 로그인 쿠키가 핸드셰이크 요청에 자동으로 실린다. https 페이지에서는 wss를 쓴다
+            const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+            this.ws = new WebSocket(`${protocol}://${location.host}/ws/notifications`);
+
+            this.ws.onopen = () => {
+                this.reconnectAttempts = 0;
+            };
+
+            this.ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === 'notification') {
+                    this.addNotification(data.data);
+                }
+            };
+
+            this.ws.onclose = (event) => {
+                // 로그인이 필요하거나(4401) 허용되지 않은 출처(4403)이면 다시 시도하지 않는다
+                if (event.code === 4401 || event.code === 4403) return;
+                if (this.reconnectAttempts >= this.maxReconnectAttempts) return;
+
+                this.reconnectAttempts++;
+                const delay = Math.min(1000 * 2 ** this.reconnectAttempts, 30000);
+                setTimeout(() => this.connectWebSocket(), delay);
+            };
+        },
+
+        addNotification(notification) {
+            this.notifications.unshift(notification);
+            this.unreadCount++;
+
+            // 최대 10개 유지
+            if (this.notifications.length > 10) {
+                this.notifications.pop();
+            }
+        },
+
+        toggleDropdown() {
+            this.isOpen = !this.isOpen;
+        },
+
+        async handleClick(notification) {
+            // 읽음 처리
+            if (!notification.is_read) {
+                await fetch(`/api/notifications/${notification.id}/read`, { method: 'POST' });
+                notification.is_read = true;
+                this.unreadCount = Math.max(0, this.unreadCount - 1);
+            }
+
+            // 링크 이동 (서버가 만든 사이트 안 주소만)
+            if (notification.link && /^\/(?![\/\\\t\r\n])/.test(notification.link)) {
+                window.location.href = notification.link;
+            }
+
+            this.isOpen = false;
+        },
+
+        async markAllAsRead() {
+            await fetch('/api/notifications/read-all', { method: 'POST' });
+            this.notifications.forEach(n => n.is_read = true);
+            this.unreadCount = 0;
+        },
+
+        formatTime(isoString) {
+            const date = new Date(isoString);
+            const now = new Date();
+            const diff = now - date;
+
+            if (diff < 60000) return '방금 전';
+            if (diff < 3600000) return `${Math.floor(diff / 60000)}분 전`;
+            if (diff < 86400000) return `${Math.floor(diff / 3600000)}시간 전`;
+            return date.toLocaleDateString('ko-KR');
+        },
+
+        getIconClass(type) {
+            const classes = {
+                'order_placed': 'icon-order',
+                'order_paid': 'icon-order',
+                'order_preparing': 'icon-order',
+                'order_shipping': 'icon-shipping',
+                'order_delivered': 'icon-delivered',
+                'order_cancelled': 'icon-default',
+                'coupon_issued': 'icon-coupon',
+                'chat_message': 'icon-chat'
+            };
+            return classes[type] || 'icon-default';
+        },
+
+        getIcon(type) {
+            const icons = {
+                'order_placed': '🛒',
+                'order_paid': '💳',
+                'order_preparing': '📋',
+                'order_shipping': '🚚',
+                'order_delivered': '📦',
+                'order_cancelled': '❌',
+                'coupon_issued': '🎫',
+                'chat_message': '💬'
+            };
+            return icons[type] || '🔔';
+        }
+    };
+}
+</script>

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% set icons = {
+    'order_placed': '🛒', 'order_paid': '💳', 'order_preparing': '📋',
+    'order_shipping': '🚚', 'order_delivered': '📦', 'order_cancelled': '❌',
+    'coupon_issued': '🎫', 'chat_message': '💬'
+} %}
+<div class="notification-page" x-data="notificationPage()">
+    <div class="d-flex justify-content-between align-items-center">
+        <h1 class="h3">알림</h1>
+        <button type="button" class="btn btn-outline-secondary btn-sm"
+                @click="markAllRead()">
+            모두 읽음 처리
+        </button>
+    </div>
+
+    <!-- 필터 탭 -->
+    <div class="filter-tabs">
+        <a href="?filter=all" class="tab {% if filter in (none, 'all') %}active{% endif %}">전체</a>
+        <a href="?filter=unread" class="tab {% if filter == 'unread' %}active{% endif %}">읽지 않음</a>
+        <a href="?filter=order" class="tab {% if filter == 'order' %}active{% endif %}">주문</a>
+        <a href="?filter=coupon" class="tab {% if filter == 'coupon' %}active{% endif %}">쿠폰</a>
+    </div>
+
+    <!-- 알림 목록 -->
+    <div id="notification-list-page">
+        {% for notification in notifications %}
+        <div class="notification-card {% if not notification.is_read %}unread{% endif %}"
+             data-id="{{ notification.id }}"
+             data-link="{{ notification.link or '' }}"
+             @click="open($el)">
+
+            <div class="notification-icon">
+                {{ icons.get(notification.type.value, '🔔') }}
+            </div>
+
+            <div class="notification-body">
+                <div class="notification-header">
+                    <span class="title">{{ notification.title }}</span>
+                    <span class="time">{{ notification.created_at | format_datetime }}</span>
+                </div>
+                <p class="message">{{ notification.message }}</p>
+            </div>
+
+            {% if not notification.is_read %}
+            <div class="unread-dot"></div>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <p>알림이 없습니다</p>
+        </div>
+        {% endfor %}
+
+        <!-- 더 보기: 다음 쪽의 카드들과 새 버튼으로 이 자리를 통째로 바꾼다 -->
+        {% if has_more %}
+        <div id="load-more" class="load-more text-center my-3">
+            <button class="btn btn-outline-primary"
+                    hx-get="/notifications?offset={{ next_offset }}&filter={{ filter or 'all' }}"
+                    hx-target="#load-more"
+                    hx-swap="outerHTML"
+                    hx-select=".notification-card, #load-more">
+                더 보기
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function notificationPage() {
+    return {
+        async open(card) {
+            const link = card.dataset.link;
+            if (card.classList.contains('unread')) {
+                // 이동해도 요청이 끊기지 않게 keepalive
+                await fetch(`/api/notifications/${card.dataset.id}/read`, {
+                    method: 'POST',
+                    keepalive: true
+                });
+                card.classList.remove('unread');
+            }
+            if (link && /^\/(?![\/\\\t\r\n])/.test(link)) {
+                window.location.href = link;
+            }
+        },
+
+        async markAllRead() {
+            await fetch('/api/notifications/read-all', { method: 'POST' });
+            window.location.reload();
+        }
+    };
+}
+</script>
+{% endblock %}

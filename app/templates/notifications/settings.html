@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="settings-page" x-data="notificationSettings()">
+    <h1 class="h3">알림 설정</h1>
+    <p class="text-muted" x-text="message"></p>
+
+    <section class="setting-section">
+        <h2 class="h5">알림 채널</h2>
+
+        <label class="toggle-setting">
+            <span>이메일 알림</span>
+            <input type="checkbox"
+                   {% if setting.email_enabled %}checked{% endif %}
+                   @change="save('email_enabled', $event.target.checked)">
+        </label>
+
+        <label class="toggle-setting">
+            <span>푸시 알림</span>
+            <input type="checkbox"
+                   {% if setting.push_enabled %}checked{% endif %}
+                   @change="save('push_enabled', $event.target.checked)">
+        </label>
+
+        <label class="toggle-setting">
+            <span>SMS 알림</span>
+            <input type="checkbox"
+                   {% if setting.sms_enabled %}checked{% endif %}
+                   @change="save('sms_enabled', $event.target.checked)">
+        </label>
+
+        <button type="button" id="enable-push" class="btn btn-outline-primary btn-sm">
+            이 브라우저에서 푸시 알림 켜기
+        </button>
+    </section>
+
+    <section class="setting-section">
+        <h2 class="h5">알림 유형</h2>
+
+        <label class="toggle-setting">
+            <span>주문/배송 알림</span>
+            <input type="checkbox"
+                   {% if setting.order_notifications %}checked{% endif %}
+                   @change="save('order_notifications', $event.target.checked)">
+        </label>
+
+        <label class="toggle-setting">
+            <span>마케팅 알림</span>
+            <input type="checkbox"
+                   {% if setting.marketing_notifications %}checked{% endif %}
+                   @change="save('marketing_notifications', $event.target.checked)">
+        </label>
+
+        <label class="toggle-setting">
+            <span>채팅 알림</span>
+            <input type="checkbox"
+                   {% if setting.chat_notifications %}checked{% endif %}
+                   @change="save('chat_notifications', $event.target.checked)">
+        </label>
+    </section>
+
+    <section class="setting-section">
+        <h2 class="h5">방해 금지 시간</h2>
+        <p class="text-muted">설정한 시간에는 푸시 알림을 보내지 않습니다. 둘 다 정해야 적용됩니다.</p>
+
+        <div class="d-flex align-items-center gap-2">
+            <select class="form-select w-auto"
+                    @change="save('quiet_hours_start', $event.target.value === '' ? null : Number($event.target.value))">
+                <option value="">사용 안 함</option>
+                {% for hour in range(24) %}
+                <option value="{{ hour }}"
+                        {% if setting.quiet_hours_start == hour %}selected{% endif %}>
+                    {{ "%02d:00"|format(hour) }}
+                </option>
+                {% endfor %}
+            </select>
+            <span>~</span>
+            <select class="form-select w-auto"
+                    @change="save('quiet_hours_end', $event.target.value === '' ? null : Number($event.target.value))">
+                <option value="">사용 안 함</option>
+                {% for hour in range(24) %}
+                <option value="{{ hour }}"
+                        {% if setting.quiet_hours_end == hour %}selected{% endif %}>
+                    {{ "%02d:00"|format(hour) }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function notificationSettings() {
+    return {
+        message: '',
+
+        // 바뀐 항목 하나만 JSON으로 보낸다
+        async save(field, value) {
+            const response = await fetch('/api/notifications/settings', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ [field]: value })
+            });
+            this.message = response.ok ? '저장했습니다.' : '저장하지 못했습니다.';
+        }
+    };
+}
+</script>
+<script type="module" src="{{ url_for('static', path='js/firebase-init.js') }}"></script>
+{% endblock %}
