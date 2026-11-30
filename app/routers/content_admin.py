@@ -21,6 +21,9 @@ from app.services.content_generation.seo import (
     CategorySEOGenerator, KeywordResearcher, SEOAnalyzer, SEOContentGenerator
 )
 from app.services.content_generation.seo_meta import json_ld_for
+from app.services.content_generation.translation import (
+    BatchTranslator, Language, TranslationQualityChecker, TranslationService
+)
 
 logger = logging.getLogger(__name__)
 
@@ -218,3 +221,87 @@ async def generate_category_seo(category_id: int, admin: User = Depends(get_api_
     result = await run_ai(CategorySEOGenerator().generate(category_id, admin.id))
 
     return {"category_id": category_id, **asdict(result)}
+
+
+class TranslateRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    target_lang: Language
+    source_lang: Language = Language.KO
+
+
+@router.post("/translate")
+async def translate_text(body: TranslateRequest, admin: User = Depends(get_api_admin)):
+    """텍스트 번역"""
+    translated = await run_ai(
+        TranslationService().translate(body.text, body.target_lang, admin.id, body.source_lang)
+    )
+
+    return {
+        "original": body.text,
+        "translated": translated,
+        "source_lang": body.source_lang.value,
+        "target_lang": body.target_lang.value
+    }
+
+
+@router.post("/products/{product_id}/translate")
+async def translate_product(
+    product_id: int,
+    target_lang: Language,
+    regenerate: bool = False,
+    admin: User = Depends(get_api_admin)
+):
+    """상품 번역 (초안으로 저장)"""
+    content_id, result = await run_ai(
+        TranslationService().translate_product(product_id, target_lang, admin.id, regenerate)
+    )
+
+    return {
+        "content_id": content_id,
+        "product_id": product_id,
+        "language": target_lang.value,
+        "translations": result
+    }
+
+
+class LanguagesRequest(BaseModel):
+    languages: list[Language] = Field(
+        default_factory=lambda: [Language.EN, Language.JA, Language.ZH_CN],
+        min_length=1, max_length=6
+    )
+
+
+@router.post("/products/{product_id}/translate/all")
+async def translate_product_all_languages(
+    product_id: int,
+    body: LanguagesRequest | None = None,
+    admin: User = Depends(get_api_admin)
+):
+    """상품 여러 언어 번역"""
+    languages = (body or LanguagesRequest()).languages
+
+    results = await run_ai(
+        BatchTranslator().translate_products([product_id], languages, admin.id)
+    )
+
+    return {"product_id": product_id, "translations": results.get(product_id, {})}
+
+
+@router.post("/products/{product_id}/translate/check")
+async def check_translation_quality(
+    product_id: int,
+    target_lang: Language,
+    admin: User = Depends(get_api_admin)
+):
+    """번역 품질 검증 (판단하지 못하면 502)"""
+    result = await run_ai(
+        TranslationQualityChecker().check_product(product_id, target_lang, admin.id)
+    )
+
+    return {
+        "product_id": product_id,
+        "language": target_lang.value,
+        "score": result.score,
+        "issues": result.issues,
+        "is_acceptable": result.is_acceptable
+    }
