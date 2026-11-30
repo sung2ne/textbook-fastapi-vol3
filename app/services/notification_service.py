@@ -1,11 +1,15 @@
 import json
 import logging
+from datetime import datetime
 
 from sqlmodel import Session
+from sqlmodel import select
 
 from app.models.notification import Notification, NotificationType
+from app.models.notification import NotificationSetting, UserDevice
 from app.redis import publish
 from app.services.channels import Channels
+from app.services.fcm import fcm_service
 from app.services.notification_templates import get_notification_content
 
 logger = logging.getLogger(__name__)
@@ -46,6 +50,12 @@ class NotificationService:
         except Exception:
             logger.exception("알림 발행 실패: notification_id=%s", notification.id)
 
+        # 4. 푸시 알림 전송 (실패해도 같은 이유로 로그만 남긴다)
+        try:
+            await NotificationService._send_push(session, notification)
+        except Exception:
+            logger.exception("푸시 발송 실패: notification_id=%s", notification.id)
+
         return notification
 
     @staticmethod
@@ -69,6 +79,65 @@ class NotificationService:
         }
 
         await publish(channel, json.dumps(payload, ensure_ascii=False))
+
+    @staticmethod
+    def _in_quiet_hours(setting: NotificationSetting, hour: int) -> bool:
+        """방해 금지 시간인지 (시작 시각 포함, 끝 시각 미포함)"""
+        start, end = setting.quiet_hours_start, setting.quiet_hours_end
+        if start is None or end is None or start == end:
+            return False
+        if start < end:
+            return start <= hour < end
+        return hour >= start or hour < end  # 자정을 넘기는 구간
+
+    @staticmethod
+    async def _send_push(session: Session, notification: Notification):
+        """FCM 푸시 알림 전송"""
+        # 사용자 설정 확인
+        setting = session.exec(
+            select(NotificationSetting).where(
+                NotificationSetting.user_id == notification.user_id
+            )
+        ).first()
+
+        if setting:
+            if not setting.push_enabled:
+                return
+            if NotificationService._in_quiet_hours(setting, datetime.now().hour):
+                return
+
+        # 사용자의 FCM 토큰 조회
+        devices = session.exec(
+            select(UserDevice).where(UserDevice.user_id == notification.user_id)
+        ).all()
+
+        if not devices:
+            return
+
+        tokens = [d.fcm_token for d in devices]
+
+        # 푸시 전송 (data 값은 모두 문자열이어야 한다)
+        result = await fcm_service.send_to_tokens(
+            tokens=tokens,
+            data={
+                "notification_id": str(notification.id),
+                "type": notification.type.value,
+                "title": notification.title,
+                "body": notification.message,
+                "link": notification.link or ""
+            }
+        )
+
+        # 등록이 해제된 토큰 삭제
+        if result["failed_tokens"]:
+            for token in result["failed_tokens"]:
+                device = session.exec(
+                    select(UserDevice).where(UserDevice.fcm_token == token)
+                ).first()
+                if device:
+                    session.delete(device)
+
+            session.commit()
 
     @staticmethod
     async def send_batch(

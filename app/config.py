@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Redis
     REDIS_URL: str = "redis://localhost:6379"
 
+    # Firebase (푸시 알림): 서비스 계정 키 파일 경로
+    FIREBASE_CREDENTIALS_PATH: str = "firebase-credentials.json"
+
     # AI API 키
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""

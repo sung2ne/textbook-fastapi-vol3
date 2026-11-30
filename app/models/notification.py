@@ -77,3 +77,15 @@ class NotificationSetting(SQLModel, table=True):
     # 방해 금지 시간
     quiet_hours_start: int | None = Field(default=None)  # 0-23
     quiet_hours_end: int | None = Field(default=None)    # 0-23
+
+
+class UserDevice(SQLModel, table=True):
+    """사용자 디바이스 (FCM 토큰 저장)"""
+    __tablename__ = "user_devices"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    fcm_token: str = Field(unique=True, max_length=500)
+    device_type: str = Field(default="web", max_length=20)  # web, android, ios
+    created_at: datetime = Field(default_factory=datetime.now)
+    last_used_at: datetime = Field(default_factory=datetime.now)

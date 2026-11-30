@@ -31,7 +31,9 @@ from app.routers import ws  # WebSocket 라우터
 from app.routers import notification
 from app.routers import test
 from app.redis import get_redis, close_redis
+from app.services.fcm import init_firebase
 from app.services.pubsub_manager import pubsub_manager
+from fastapi.responses import FileResponse
 
 # 경로 설정
 BASE_DIR = Path(__file__).resolve().parent
@@ -44,6 +46,10 @@ async def lifespan(app: FastAPI):
     client = await get_redis()
     await client.ping()  # 연결은 첫 명령에서 열리므로 ping으로 실제 연결을 확인합니다
     print("✓ Redis 연결됨")
+    if init_firebase():
+        print("✓ Firebase 초기화됨")
+    else:
+        print("Firebase 서비스 계정 키가 없어 푸시 알림은 보내지 않습니다")
     yield
     await pubsub_manager.close_all()
     await close_redis()
@@ -142,3 +148,12 @@ app.include_router(notification.router)
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:
     app.include_router(test.router)
+
+
+@app.get("/firebase-messaging-sw.js", include_in_schema=False)
+async def firebase_messaging_sw():
+    """FCM 서비스 워커는 사이트 루트에서 제공되어야 한다"""
+    return FileResponse(
+        STATIC_DIR / "firebase-messaging-sw.js",
+        media_type="application/javascript"
+    )

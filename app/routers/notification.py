@@ -11,6 +11,10 @@ from app.schemas.notification import (
     NotificationSettingUpdate
 )
 from app.crud import notification as notif_crud
+from datetime import datetime
+from sqlmodel import select
+from app.models.notification import UserDevice
+from app.schemas.notification import DeviceRegister
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications-api"])
 
@@ -147,3 +151,52 @@ async def update_notification_settings(
         **data.model_dump(exclude_unset=True)
     )
     return setting
+
+
+@router.post("/devices/register")
+async def register_device(
+    data: DeviceRegister,
+    current_user: User = Depends(get_api_user),
+    session: Session = Depends(get_session)
+):
+    """FCM 토큰 등록"""
+    # 기존 토큰 확인 (같은 기기에서 다른 계정으로 로그인하면 주인을 바꾼다)
+    existing = session.exec(
+        select(UserDevice).where(UserDevice.fcm_token == data.fcm_token)
+    ).first()
+
+    if existing:
+        existing.user_id = current_user.id
+        existing.last_used_at = datetime.now()
+        session.add(existing)
+    else:
+        session.add(UserDevice(
+            user_id=current_user.id,
+            fcm_token=data.fcm_token,
+            device_type=data.device_type
+        ))
+
+    session.commit()
+
+    return {"status": "registered"}
+
+
+@router.delete("/devices/{fcm_token}")
+async def unregister_device(
+    fcm_token: str,
+    current_user: User = Depends(get_api_user),
+    session: Session = Depends(get_session)
+):
+    """FCM 토큰 삭제"""
+    device = session.exec(
+        select(UserDevice).where(
+            UserDevice.fcm_token == fcm_token,
+            UserDevice.user_id == current_user.id
+        )
+    ).first()
+
+    if device:
+        session.delete(device)
+        session.commit()
+
+    return {"status": "unregistered"}

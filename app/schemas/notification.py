@@ -1,6 +1,7 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 from app.models.notification import NotificationType
+from typing import Literal
 
 
 class NotificationCreate(BaseModel):
@@ -44,3 +45,9 @@ class NotificationSettingUpdate(BaseModel):
     chat_notifications: bool | None = None
     quiet_hours_start: int | None = Field(default=None, ge=0, le=23)
     quiet_hours_end: int | None = Field(default=None, ge=0, le=23)
+
+
+class DeviceRegister(BaseModel):
+    """FCM 토큰 등록 요청"""
+    fcm_token: str = Field(min_length=1, max_length=500)
+    device_type: Literal["web", "android", "ios"] = "web"
