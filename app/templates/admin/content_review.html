@@ -1,0 +1,178 @@
+{% extends "admin/base.html" %}
+
+{% block title %}콘텐츠 검수{% endblock %}
+
+{% block content %}
+<div x-data="contentReview()">
+    <h2 class="mb-4">콘텐츠 검수</h2>
+
+    <!-- 필터 -->
+    <div class="d-flex gap-3 align-items-center mb-4">
+        <select x-model="status" @change="load()" class="form-select w-auto">
+            <option value="draft">초안</option>
+            <option value="pending">검수 대기</option>
+            <option value="approved">승인됨</option>
+            <option value="published">게시됨</option>
+            <option value="rejected">반려됨</option>
+        </select>
+
+        <select x-model="contentType" @change="load()" class="form-select w-auto">
+            <option value="">전체 유형</option>
+            <option value="description">상품 설명</option>
+            <option value="marketing">마케팅 문구</option>
+            <option value="seo">SEO</option>
+            <option value="translation">번역</option>
+        </select>
+
+        <span><strong x-text="items.length"></strong>건</span>
+    </div>
+
+    <div x-show="message" style="display: none;" class="alert alert-info" x-text="message"></div>
+
+    <!-- 콘텐츠 목록 -->
+    <template x-for="item in items" :key="item.id">
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="badge bg-primary" x-text="item.type + ' / ' + item.language"></span>
+                    <span class="text-muted">상품 #<span x-text="item.product_id"></span> · 콘텐츠 #<span x-text="item.id"></span></span>
+                </div>
+
+                <pre class="bg-light p-3 rounded" style="white-space: pre-wrap; max-height: 220px; overflow-y: auto;" x-text="format(item.content)"></pre>
+
+                <div x-show="item.review" style="display: none;" class="border rounded p-2 mb-2">
+                    <div>
+                        점수 <strong x-text="Math.round((item.review?.score ?? 0) * 100)"></strong>%
+                        <span x-text="item.review?.passed ? '(통과)' : '(고칠 점이 있음)'"></span>
+                    </div>
+                    <ul class="mb-1">
+                        <template x-for="issue in item.review?.issues || []">
+                            <li class="text-danger" x-text="issue"></li>
+                        </template>
+                    </ul>
+                    <div x-show="(item.review?.flags || []).length" class="text-warning-emphasis">
+                        확인이 필요한 표현: <span x-text="(item.review?.flags || []).join(', ')"></span>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 justify-content-end">
+                    <button x-show="item.status === 'draft'" @click="act(item, 'submit')" class="btn btn-outline-secondary btn-sm">검수 요청</button>
+                    <button x-show="item.status === 'pending'" @click="autoReview(item)" class="btn btn-outline-secondary btn-sm">자동 검수</button>
+                    <button x-show="item.status === 'pending'" @click="openEdit(item)" class="btn btn-outline-secondary btn-sm">수정 후 승인</button>
+                    <button x-show="item.status === 'pending'" @click="reject(item)" class="btn btn-outline-danger btn-sm">반려</button>
+                    <button x-show="item.status === 'pending'" @click="act(item, 'approve', {})" class="btn btn-primary btn-sm">승인</button>
+                    <button x-show="item.status === 'approved'" @click="act(item, 'publish')" class="btn btn-success btn-sm">게시</button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- 수정 후 승인 -->
+    <div x-show="edit.open" class="position-fixed top-0 start-0 w-100 h-100" style="display: none; background: rgba(0,0,0,.5); z-index: 2000;">
+        <div class="d-flex h-100 align-items-center justify-content-center">
+            <div class="bg-white rounded p-4" style="width: 640px; max-width: 90%;">
+                <h5>콘텐츠 수정</h5>
+                <p class="text-muted small">항목 이름은 바꿀 수 없고 값만 고칩니다.</p>
+                <textarea x-model="edit.content" rows="12" class="form-control font-monospace"></textarea>
+                <div class="d-flex justify-content-end gap-2 mt-3">
+                    <button @click="edit.open = false" class="btn btn-secondary">취소</button>
+                    <button @click="approveWithEdit()" class="btn btn-primary">수정 후 승인</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script defer src="https://unpkg.com/alpinejs@3.17.5/dist/cdn.min.js"></script>
+<script>
+function contentReview() {
+    return {
+        status: 'pending',
+        contentType: '',
+        items: [],
+        message: '',
+        edit: { open: false, id: null, content: '' },
+
+        async init() {
+            await this.load();
+        },
+
+        async load() {
+            const params = new URLSearchParams({ status: this.status });
+            if (this.contentType) params.set('content_type', this.contentType);
+
+            const res = await fetch(`/admin/content/contents?${params}`);
+            if (!res.ok) {
+                this.message = await this.detail(res);
+                return;
+            }
+            this.items = (await res.json()).contents;
+        },
+
+        // 서버가 준 detail을 글자로만 보여 준다
+        async detail(res) {
+            try {
+                const body = await res.json();
+                return typeof body.detail === 'string' ? body.detail : '요청을 처리하지 못했습니다.';
+            } catch {
+                return '요청을 처리하지 못했습니다.';
+            }
+        },
+
+        format(content) {
+            try {
+                return JSON.stringify(JSON.parse(content), null, 2);
+            } catch {
+                return content;
+            }
+        },
+
+        async post(path, body) {
+            const options = { method: 'POST' };
+            if (body !== undefined) {
+                options.headers = { 'Content-Type': 'application/json' };
+                options.body = JSON.stringify(body);
+            }
+            return await fetch(`/admin/content/contents/${path}`, options);
+        },
+
+        async act(item, action, body) {
+            const res = await this.post(`${item.id}/${action}`, body);
+            this.message = res.ok ? '' : await this.detail(res);
+            if (res.ok) await this.load();
+        },
+
+        async autoReview(item) {
+            const res = await this.post(`${item.id}/auto-review`);
+            if (!res.ok) {
+                this.message = await this.detail(res);
+                return;
+            }
+            this.message = '';
+            item.review = await res.json();
+        },
+
+        openEdit(item) {
+            this.edit = { open: true, id: item.id, content: this.format(item.content) };
+        },
+
+        async approveWithEdit() {
+            const res = await this.post(`${this.edit.id}/approve`, { edited_content: this.edit.content });
+            this.message = res.ok ? '' : await this.detail(res);
+            if (res.ok) {
+                this.edit.open = false;
+                await this.load();
+            }
+        },
+
+        async reject(item) {
+            const feedback = prompt('반려 사유를 입력하세요.');
+            if (!feedback) return;
+            await this.act(item, 'reject', { feedback });
+        }
+    }
+}
+</script>
+{% endblock %}

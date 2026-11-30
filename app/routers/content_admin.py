@@ -24,6 +24,14 @@ from app.services.content_generation.seo_meta import json_ld_for
 from app.services.content_generation.translation import (
     BatchTranslator, Language, TranslationQualityChecker, TranslationService
 )
+from sqlmodel import Session, func, select
+from app.database import engine
+from app.models.content_generation import ContentStatus, GeneratedContent
+from app.services.content_generation.workflow import (
+    AutoContentReviewer, ContentNotFound, ContentWorkflow, InvalidContent, InvalidState
+)
+from fastapi import Request
+from app.dependencies import get_current_admin_user, get_templates
 
 logger = logging.getLogger(__name__)
 
@@ -305,3 +313,144 @@ async def check_translation_quality(
         "issues": result.issues,
         "is_acceptable": result.is_acceptable
     }
+
+
+workflow = ContentWorkflow()
+
+
+def run_workflow(func_, *args):
+    """워크플로우 오류를 상태 코드로 바꿉니다. 없음 404, 허용되지 않는 순서 409, 잘못된 입력 422."""
+    try:
+        return func_(*args)
+    except ContentNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except InvalidState as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except InvalidContent as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+def content_item(c: GeneratedContent) -> dict:
+    return {
+        "id": c.id,
+        "product_id": c.product_id,
+        "type": c.content_type.value,
+        "language": c.language,
+        "status": c.status.value,
+        "content": c.content,
+        "model": c.model,
+        "extra": c.extra,
+        "created_at": c.created_at
+    }
+
+
+@router.get("/dashboard")
+async def get_dashboard():
+    """콘텐츠 대시보드"""
+    with Session(engine) as session:
+        by_type = dict(session.exec(
+            select(GeneratedContent.content_type, func.count(GeneratedContent.id))
+            .group_by(GeneratedContent.content_type)
+        ).all())
+        by_status = dict(session.exec(
+            select(GeneratedContent.status, func.count(GeneratedContent.id))
+            .group_by(GeneratedContent.status)
+        ).all())
+
+    return {
+        "by_type": {t.value: by_type.get(t, 0) for t in ContentType},
+        "by_status": {s.value: by_status.get(s, 0) for s in ContentStatus},
+        "recent": [content_item(c) for c in workflow.list_contents(limit=10)]
+    }
+
+
+@router.get("/contents")
+async def list_contents(
+    status: ContentStatus = ContentStatus.PENDING,
+    content_type: ContentType | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0)
+):
+    """상태별 콘텐츠 목록(기본은 검수 대기)"""
+    contents = workflow.list_contents(status, content_type, limit, offset)
+
+    return {"contents": [content_item(c) for c in contents], "count": len(contents)}
+
+
+class ApproveBody(BaseModel):
+    edited_content: str | None = Field(default=None, max_length=20000)
+
+
+class RejectBody(BaseModel):
+    feedback: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/contents/{content_id}/submit")
+async def submit_content(content_id: int):
+    """검수 요청"""
+    return {"status": "pending", "content_id": run_workflow(workflow.submit_for_review, content_id)}
+
+
+@router.post("/contents/{content_id}/approve")
+async def approve_content(
+    content_id: int,
+    body: ApproveBody,
+    admin: User = Depends(get_api_admin)
+):
+    """승인. edited_content가 있으면 그 내용으로 바꿔 승인합니다."""
+    run_workflow(workflow.approve, content_id, admin.id, body.edited_content)
+
+    return {"status": "approved", "content_id": content_id}
+
+
+@router.post("/contents/{content_id}/reject")
+async def reject_content(
+    content_id: int,
+    body: RejectBody,
+    admin: User = Depends(get_api_admin)
+):
+    """반려"""
+    run_workflow(workflow.reject, content_id, admin.id, body.feedback)
+
+    return {"status": "rejected", "content_id": content_id}
+
+
+@router.post("/contents/{content_id}/publish")
+async def publish_content(content_id: int):
+    """게시"""
+    run_workflow(workflow.publish, content_id)
+
+    return {"status": "published", "content_id": content_id}
+
+
+@router.post("/contents/{content_id}/auto-review")
+async def auto_review_content(content_id: int, admin: User = Depends(get_api_admin)):
+    """자동 검수 (AI 점검을 하지 못하면 502)"""
+    try:
+        result = await AutoContentReviewer().review(content_id, admin.id)
+    except ContentNotFound:
+        raise HTTPException(status_code=404, detail="콘텐츠를 찾을 수 없습니다")
+    except Exception as e:
+        raise ai_error_to_http(e)
+
+    return {
+        "content_id": content_id,
+        "passed": result.passed,
+        "score": result.score,
+        "issues": result.issues,
+        "flags": result.flags,
+        "suggestions": result.suggestions
+    }
+
+
+page_router = APIRouter(prefix="/admin/content", tags=["content-admin-page"])
+
+
+@page_router.get("/review")
+async def content_review_page(
+    request: Request,
+    admin: User = Depends(get_current_admin_user),
+    templates = Depends(get_templates)
+):
+    """콘텐츠 검수 화면"""
+    return templates.TemplateResponse(request, "admin/content_review.html", {})
