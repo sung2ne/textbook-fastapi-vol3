@@ -12,6 +12,8 @@ from app.models.notification import Notification, NotificationSetting, Notificat
 from app.models.notification import UserDevice
 from app.models.chat_log import ChatLog
 from app.models.recommendation import UserBehavior, ProductEmbedding, ActionType
+from app.models.review import Review
+from app.models.review_analysis import ReviewAnalysis, ProductReviewSummary, SentimentType
 
 __all__ = [
     "Category", "CategoryCreate", "CategoryUpdate",
@@ -26,4 +28,5 @@ __all__ = [
     "UserDevice",
     "ChatLog",
     "UserBehavior", "ProductEmbedding", "ActionType",
+    "Review", "ReviewAnalysis", "ProductReviewSummary", "SentimentType",
 ]

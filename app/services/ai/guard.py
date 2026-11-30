@@ -4,6 +4,7 @@ from app.config import settings
 from app.redis import get_redis
 import json
 import re
+import math
 
 
 class AIQuotaExceeded(Exception):
@@ -69,3 +70,19 @@ def extract_json(content: str, opener: str = "{"):
         return json.loads(content[start:end + 1])
     except (json.JSONDecodeError, RecursionError):
         return None
+
+
+def clamp_number(value, low: float, high: float, default: float = 0.0) -> float:
+    """모델이 준 값을 숫자로 읽어 [low, high] 범위로 자릅니다. 숫자가 아니거나 NaN이면 default."""
+    if isinstance(value, bool):
+        return default
+
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+
+    if not math.isfinite(number):
+        return default
+
+    return min(max(number, low), high)

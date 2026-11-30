@@ -33,6 +33,7 @@ from app.routers import notification
 from app.routers import notification_pages
 from app.routers import chatbot
 from app.routers import recommendations
+from app.routers import reviews
 from app.services.recommendation.rebuild import rebuild_loop
 from app.routers import test
 from app.redis import get_redis, close_redis
@@ -155,6 +156,7 @@ app.include_router(notification_pages.router)
 app.include_router(chatbot.router)
 app.include_router(recommendations.router)
 app.include_router(recommendations.api_router)
+app.include_router(reviews.router)
 
 # 연동 확인용 (개발 모드에서만)
 if settings.DEBUG:
