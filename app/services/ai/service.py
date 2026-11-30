@@ -1,6 +1,9 @@
+import asyncio
 import logging
 
 from app.config import settings
+from app.services.ai.cost_tracker import cost_tracker
+from app.services.ai.cache import ai_cache
 from app.services.ai.base import AIProvider, AIResponse
 from app.services.ai.providers.claude_provider import ClaudeProvider
 from app.services.ai.providers.gemini_provider import GeminiProvider
@@ -47,7 +50,9 @@ class AIService:
     ) -> AIResponse:
         """채팅"""
         selected = self.get_provider(provider)
+        await cost_tracker.check_budget()
         response = await selected.chat(messages, **kwargs)
+        await cost_tracker.track(response)
 
         return response
 
@@ -58,6 +63,7 @@ class AIService:
         **kwargs
     ):
         """스트리밍"""
+        await cost_tracker.check_budget()
         selected = self.get_provider(provider)
 
         async for chunk in selected.stream(messages, **kwargs):
@@ -71,6 +77,7 @@ class AIService:
         **kwargs
     ) -> dict:
         """도구 사용 채팅 (세 Provider 모두 같은 모양의 결과)"""
+        await cost_tracker.check_budget()
         selected = self.get_provider(provider)
 
         return await selected.chat_with_tools(messages, tools, **kwargs)
@@ -85,8 +92,10 @@ class AIService:
         **kwargs
     ) -> AIResponse:
         """도구 실행 결과를 돌려주고 최종 답을 받기. provider는 chat_with_tools와 같아야 합니다."""
+        await cost_tracker.check_budget()
         selected = self.get_provider(provider)
         response = await selected.answer_tool_result(messages, tools, call, result, **kwargs)
+        await cost_tracker.track(response)
 
         return response
 
@@ -117,6 +126,60 @@ class AIService:
                 continue
 
         raise last_error or ValueError("사용할 수 있는 Provider가 없습니다.")
+
+    async def chat_with_cache(
+        self,
+        messages: list[dict],
+        provider: str | None = None,
+        use_cache: bool = False,
+        **kwargs
+    ) -> AIResponse:
+        """캐시가 적용된 채팅 (캐시할 호출에서만 use_cache=True로 켭니다)"""
+        selected = self.get_provider(provider)
+        model = kwargs.get("model") or selected.model_name(kwargs.get("small", False))
+        system = kwargs.get("system")
+        max_tokens = kwargs.get("max_tokens", 1000)
+
+        # 캐시 확인
+        if use_cache:
+            cached = await ai_cache.get(messages, system, model, max_tokens)
+            if cached:
+                return AIResponse(
+                    content=cached,
+                    model=model,
+                    provider=selected.name,
+                    usage={"input_tokens": 0, "output_tokens": 0, "cached": True}
+                )
+
+        # AI 호출
+        response = await self.chat(messages, provider=provider, **kwargs)
+
+        # 캐시 저장
+        if use_cache:
+            await ai_cache.set(messages, system, model, max_tokens, response.content)
+
+        return response
+
+    async def batch_process(
+        self,
+        items: list[str],
+        prompt_template: str,
+        provider: str = "gemini",
+        concurrency: int = 5
+    ) -> list[str]:
+        """배치 처리 (저가 모델 사용)"""
+        semaphore = asyncio.Semaphore(concurrency)
+
+        async def process_one(item: str) -> str:
+            async with semaphore:
+                messages = [{"role": "user", "content": prompt_template.replace("{item}", item)}]
+                response = await self.chat(
+                    messages, provider=provider, small=True, max_tokens=300
+                )
+                return response.content
+
+        results = await asyncio.gather(*[process_one(item) for item in items])
+        return list(results)
 
 
 # 전역 인스턴스

@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     AI_MODEL_GEMINI: str = "gemini-3.8-flash"
     AI_MODEL_GEMINI_SMALL: str = "gemini-3.5-flash-lite"
 
+    # AI 호출 방어선 (PART 06 Ch 06)
+    AI_DAILY_BUDGET_USD: float = 5.0  # 하루 비용 한도 (USD)
+    AI_DAILY_LIMIT_PER_USER: int = 50  # 사용자 한 명의 하루 AI 호출 횟수
+    AI_MAX_INPUT_CHARS: int = 4000  # 사용자가 보내는 글의 최대 길이
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
